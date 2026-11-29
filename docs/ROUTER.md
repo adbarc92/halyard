@@ -21,4 +21,4 @@ Offline-by-default and feature-complete per its docs; web-console auth work was 
 
 ## Never
 
-- No CLAUDE.md or AGENTS.md exists; hard rules are in [README](../README.md) Status and [LAUNCH-READINESS](LAUNCH-READINESS.md) invariants.
+- [AGENTS.md](../AGENTS.md) only points here; hard rules are in [README](../README.md) Status and [LAUNCH-READINESS](LAUNCH-READINESS.md) invariants.
