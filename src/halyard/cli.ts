@@ -6,8 +6,9 @@ import { loadAppConfig, loadOrgConfig } from "./config/loader.js";
 import type { AppConfig } from "./config/app-config.schema.js";
 import { discoverAppSlugs } from "./config/discover.js";
 import { assertSupportedBackend, makeBackend } from "./config/backend.js";
-import { parseFlags, requireFlag, unknownFlags, unknownFlagsMessage } from "./cli-args.js";
-import { runRelease, releaseSucceeded } from "./coordinator/release-runner.js";
+import { flagValues, parseFlags, requireFlag, unknownFlags, unknownFlagsMessage } from "./cli-args.js";
+import { CommitMismatchError, runRelease, releaseSucceeded } from "./coordinator/release-runner.js";
+import { parseWorkItem } from "./contracts/work-item.js";
 import { SURFACES, SemverSchema, type Surface } from "./config/primitives.js";
 import type { Release } from "./contracts/release.schema.js";
 import { ShellCommandRunner } from "./surfaces/command-runner.js";
@@ -63,7 +64,7 @@ import { runOnboard } from "./onboard/init.js";
 const STATE_FLAGS = ["config", "state-dir"] as const;
 const APPS_FLAGS = ["apps", "apps-dir"] as const;
 export const COMMAND_FLAGS = {
-  "release run": ["app", "surface", "version", "commit", "app-config", "workdir", ...STATE_FLAGS],
+  "release run": ["app", "surface", "version", "commit", "work-item", "app-config", "workdir", ...STATE_FLAGS],
   reconcile: [...APPS_FLAGS, ...STATE_FLAGS],
   triage: [...APPS_FLAGS, ...STATE_FLAGS],
   maintenance: [...APPS_FLAGS, ...STATE_FLAGS],
@@ -81,6 +82,7 @@ export const COMMAND_FLAGS = {
     "tier",
     "announce",
     "by",
+    "work-item",
     "app-config",
     "workdir",
     ...STATE_FLAGS,
@@ -151,23 +153,32 @@ async function releaseRun(argv: string[]): Promise<number> {
   if (commit !== "unknown" && !/^[0-9a-f]{7,40}$/i.test(commit)) {
     throw new Error(`--commit must be a git sha (7-40 hex chars), got '${commit}'`);
   }
+  const workItems = flagValues(argv, "work-item").map(parseWorkItem);
 
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const workdir = resolve(flags.workdir ?? ".");
   const backend = makeBackend(org, { stateDir });
 
   const now = () => new Date().toISOString();
-  const release = await runRelease({
-    app,
-    surface,
-    version,
-    commit,
-    backend,
-    workdir,
-    runner: new ShellCommandRunner(),
-    now,
-    log: (m) => console.error(m),
-  });
+  let release: Release;
+  try {
+    release = await runRelease({
+      app,
+      surface,
+      version,
+      commit,
+      workItems,
+      backend,
+      workdir,
+      runner: new ShellCommandRunner(),
+      now,
+      log: (m) => console.error(m),
+    });
+  } catch (err) {
+    if (!(err instanceof CommitMismatchError)) throw err;
+    console.error(err.message);
+    return 1;
+  }
 
   // Web auto-promote: a standalone web release with promote_gate:false gets a born-ON flag and is
   // projected live on deploy. A no-op for every other case (returns `release` unchanged).
@@ -525,6 +536,7 @@ async function launchCmd(argv: string[]): Promise<number> {
     const title = requireFlag(flags, "title");
     const app = loadAppConfig(resolve(flags["app-config"] ?? `apps/${appSlug}/app.yml`));
     const flag = flagKeyFor(app.flags.naming, app.app.slug, feature);
+    const workItems = flagValues(rest, "work-item").map(parseWorkItem);
 
     // The narrative seed is the highest-value human input. If not given, an agent drafts
     // a first version from recent changes for the human to edit (design §3).
@@ -544,6 +556,7 @@ async function launchCmd(argv: string[]): Promise<number> {
         (flags.announce as never) ?? app.launch_defaults.announce_policy,
       tier: (flags.tier as never) ?? "standard",
       flag,
+      workItems,
       createdBy: flags.by ?? "cli",
       createdAt: now(),
     });
@@ -729,9 +742,9 @@ export async function dispatch(args: string[]): Promise<number> {
   }
   console.error(
     "usage:\n" +
-      "  halyard release run --app <slug> --surface <surface> --version <v> [--commit <sha>]\n" +
+      "  halyard release run --app <slug> --surface <surface> --version <v> [--commit <sha>] [--work-item <owner/repo#N>]...\n" +
       "  halyard reconcile [--apps <slug,slug>] [--apps-dir <dir>]\n" +
-      "  halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce ...]\n" +
+      "  halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce ...] [--work-item <owner/repo#N>]...\n" +
       "  halyard launch link --launch <id> --release <id>\n" +
       "  halyard flip --flag <key> --state on|off [--app <slug>]\n" +
       "  halyard maintenance [--apps <slug,slug>] [--apps-dir <dir>]\n" +

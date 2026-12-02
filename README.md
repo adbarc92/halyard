@@ -202,9 +202,9 @@ secrets; surface adapters share one interface so the coordinator is surface-agno
 
 ```
 halyard app init [--name <name>] [--slug <slug>] [--surfaces ios,android,web,desktop] [--force]   # scaffold apps/<slug>/app.yml (alias: onboard)
-halyard release run --app <slug> --surface <web|ios|android> --version <v> [--commit <sha>] [--app-config <path>] [--workdir <dir>]
+halyard release run --app <slug> --surface <web|ios|android> --version <v> [--commit <sha>] [--work-item <owner/repo#N>]... [--app-config <path>] [--workdir <dir>]
 halyard reconcile [--apps <slug,slug>] [--apps-dir <dir>]            # omit --apps to scan every apps/<slug>/app.yml
-halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce per_surface|first_surface|all_surfaces] [--by <who>] [--app-config <path>] [--workdir <dir>]
+halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce per_surface|first_surface|all_surfaces] [--work-item <owner/repo#N>]... [--by <who>] [--app-config <path>] [--workdir <dir>]
 halyard launch link --launch <id> --release <id>
 halyard flip --flag <key> --state on|off [--app <slug>] [--app-config <path>]   # the human gate / launch moment
 halyard maintenance [--apps <slug,slug>] [--apps-dir <dir>]
@@ -237,6 +237,17 @@ halyard approve --proposal <id> [--text "final copy"]   # records approval; neve
   (default `apps/<slug>/app.yml`) points `release run`, `launch create` and `flip` at one app's
   config; `--workdir <dir>` (default `.`) is the checkout `release run` builds from and
   `launch create` drafts a narrative from.
+- `--work-item <ref>` names the work item a release or launch ships, and may be repeated. The
+  form is `owner/repo#N`, optionally followed by one alias in the same value
+  (`--work-item "owner/repo#12 tt:79543641f61630ca"`). `release run` stores the refs in the
+  record's `external_refs.work_items` and `launch create` in the launch's `work_items`; either
+  way a ref already present (same `owner/repo#N`) is not added twice.
+- `release run` writes `--commit` and the work items when it first creates the record, so a
+  release that dies at build or test still carries both. A re-run of the same version appends
+  any new work item; a re-run with a different `--commit` exits 1, names both SHAs, and leaves
+  the record unchanged — cut a new version for a new commit.
+- Each `status` row carries the release's `commit_sha`, `work_items` (empty if none) and
+  `launch_id` (null for a release not linked to a launch).
 - Each command accepts only the flags listed above. Any other flag is an error: the command
   prints the unknown flag and the flags it accepts to stderr and exits 2 before doing any work.
 - `reconcile` prints the app slugs it covered as `apps`, ahead of the sweep report — `scanned`

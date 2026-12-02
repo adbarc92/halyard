@@ -13,6 +13,7 @@ export * from "./config/primitives.js";
 export * from "./contracts/state.js";
 export * from "./contracts/launch.schema.js";
 export * from "./contracts/release.schema.js";
+export * from "./contracts/work-item.js";
 
 // Surfaces + coordinator (M1)
 export * from "./surfaces/index.js";

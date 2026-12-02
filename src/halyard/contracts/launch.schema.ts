@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AnnouncePolicySchema, TierSchema } from "../config/org-config.schema.js";
 import { SlugSchema } from "../config/primitives.js";
+import { WorkItemSchema } from "./work-item.js";
 
 /**
  * Launch object (§3) — surface-agnostic feature + narrative + announcement policy.
@@ -32,6 +33,9 @@ export const LaunchSchema = z
     // launch creation (born OFF); each linked release inherits it. Optional because a
     // launch can be drafted before its flag exists.
     flag: z.string().min(1).optional(),
+    // The work items (issues) this launch ships, `owner/repo#N` with an optional alias. Its own
+    // field because a ref can't be encoded in the feature slug that forms the launch_id.
+    work_items: z.array(WorkItemSchema).optional(),
     created_by: z.string().min(1),
     created_at: z.string().datetime(),
   })

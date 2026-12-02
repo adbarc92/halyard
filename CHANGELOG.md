@@ -20,12 +20,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A **Limits** section in the README, stating what a failed gate does and does not stop.
 - `--apps-dir <dir>` on `reconcile`, `maintenance`, `triage`, `preflight` and `payments verify`,
   so a catalogue kept outside `apps/` (e.g. a git-ignored private one) can be acted on.
+- `--work-item <owner/repo#N>` (repeatable, optional alias after a space) on `release run` and
+  `launch create`. A release stores the refs as `external_refs.work_items`, a launch as
+  `work_items`; a re-run appends new ones without duplicates. `halyard status` rows gain
+  `work_items` and `launch_id`. ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 ### Fixed
 
 - `halyard release run` no longer re-runs a release whose record is already `dead`. Before, a
   re-run judged only the current run's gates, so a now-passing build and test deployed while the
   record still said `dead`.
+
+- `halyard release run` records the commit when it creates the record at `tagged`, not after
+  deploy, so a release that dies at build or test still says which commit it was cut from. A
+  re-run of the same version with a different `--commit` now exits 1 naming both SHAs and leaves
+  the record unchanged; before, it silently overwrote the recorded commit.
+  ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 - Every CLI command now rejects a flag it does not accept: it prints the unknown flag and the
   accepted set to stderr and exits 2 before doing any work. Before, any `--key value` pair was

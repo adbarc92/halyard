@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFlags, requireFlag, unknownFlags, unknownFlagsMessage } from "../src/halyard/cli-args.js";
+import { flagValues, parseFlags, requireFlag, unknownFlags, unknownFlagsMessage } from "../src/halyard/cli-args.js";
 
 describe("§E: CLI flag parsing", () => {
   it("parses --key value pairs", () => {
@@ -16,6 +16,13 @@ describe("§E: CLI flag parsing", () => {
 
   it("ignores non-flag leading tokens (e.g. subcommands handled by the dispatcher)", () => {
     expect(parseFlags(["run", "--app", "aurora"])).toEqual({ app: "aurora" });
+  });
+
+  it("flagValues collects every value of a repeatable flag, in order; parseFlags keeps the last", () => {
+    const argv = ["--work-item", "o/r#1", "--app", "a", "--work-item", "o/r#2 alias"];
+    expect(flagValues(argv, "work-item")).toEqual(["o/r#1", "o/r#2 alias"]);
+    expect(flagValues(argv, "missing")).toEqual([]);
+    expect(parseFlags(argv)["work-item"]).toBe("o/r#2 alias");
   });
 
   it("unknownFlags lists the keys outside the accepted set, sorted", () => {
