@@ -111,6 +111,9 @@ export const OrgConfigSchema = z
   .object({
     version: z.literal(1),
     org: z.object({ name: z.string().min(1) }).strict(),
+    // Where the app catalogue (<apps_dir>/<slug>/app.yml) lives. Optional: absent means `apps`.
+    // Resolved against the working directory, like coordinator.state_dir; --apps-dir overrides it.
+    apps_dir: z.string().min(1).optional(),
     coordinator: CoordinatorSchema,
     notifications: NotificationsSchema,
     drafting: DraftingSchema,

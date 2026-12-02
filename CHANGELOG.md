@@ -20,6 +20,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A **Limits** section in the README, stating what a failed gate does and does not stop.
 - `--apps-dir <dir>` on `reconcile`, `maintenance`, `triage`, `preflight` and `payments verify`,
   so a catalogue kept outside `apps/` (e.g. a git-ignored private one) can be acted on.
+- An optional top-level `apps_dir` key in `halyard.config.yml`. The apps directory is
+  `--apps-dir`, else `apps_dir`, else `apps`; `apps_dir` also sets the default `--app-config`
+  path for `release run`, `launch create` and `flip`. `reconcile --app-config <path>` reconciles
+  one app, as `release run` and `launch create` already could.
+  ([#8](https://github.com/adbarc92/halyard/issues/8))
 - `--work-item <owner/repo#N>` (repeatable, optional alias after a space) on `release run` and
   `launch create`. A release stores the refs as `external_refs.work_items`, a launch as
   `work_items`; a re-run of `release run` appends new ones without duplicates, while rerunning

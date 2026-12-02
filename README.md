@@ -147,9 +147,10 @@ What the claims above do **not** cover, checked against the code rather than the
   judges the gates again. The red workflow run is the durable trace of a gated-out release.
 - **App registration is one directory of `<slug>/app.yml` files.** `reconcile`, `maintenance`,
   `triage`, `preflight` and `payments verify` read `apps/` under the working directory unless
-  given `--apps-dir <dir>`; `release run`, `launch create` and `flip` take a single
-  `--app-config <path>` instead, and the web console reads `apps/` only. In a clean checkout
-  the catalogue is the one example app with no release records — `reconcile` reports
+  given `--apps-dir <dir>` or an `apps_dir` key in the config; `release run`, `launch create`,
+  `flip` and `reconcile` also take a single `--app-config <path>`, and the web console reads
+  `apps/` only. In a clean checkout the catalogue is the one example app with no release
+  records — `reconcile` reports
   `"apps": ["aurora"]` and `"scanned": 0`. Acting across more than one app needs a Pro licence
   or the self-host entitlement.
 
@@ -203,7 +204,7 @@ secrets; surface adapters share one interface so the coordinator is surface-agno
 ```
 halyard app init [--name <name>] [--slug <slug>] [--surfaces ios,android,web,desktop] [--force]   # scaffold apps/<slug>/app.yml (alias: onboard)
 halyard release run --app <slug> --surface <web|ios|android> --version <v> [--commit <sha>] [--work-item <owner/repo#N>]... [--app-config <path>] [--workdir <dir>]
-halyard reconcile [--apps <slug,slug>] [--apps-dir <dir>]            # omit --apps to scan every apps/<slug>/app.yml
+halyard reconcile [--apps <slug,slug>] [--apps-dir <dir>] [--app-config <path>]   # omit --apps to scan every apps/<slug>/app.yml
 halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce per_surface|first_surface|all_surfaces] [--work-item <owner/repo#N>]... [--by <who>] [--app-config <path>] [--workdir <dir>]
 halyard launch link --launch <id> --release <id>
 halyard flip --flag <key> --state on|off [--app <slug>] [--app-config <path>]   # the human gate / launch moment
@@ -234,9 +235,10 @@ halyard approve --proposal <id> [--text "final copy"]   # records approval; neve
 - Every command except `app init` and `license` also takes `--config <path>` (the org config,
   default `halyard.config.yml`); every command that reads or writes records also takes
   `--state-dir <dir>` (default: the config's `coordinator.state_dir`). `--app-config <path>`
-  (default `apps/<slug>/app.yml`) points `release run`, `launch create` and `flip` at one app's
-  config; `--workdir <dir>` (default `.`) is the checkout `release run` builds from and
-  `launch create` drafts a narrative from.
+  (default `<apps dir>/<slug>/app.yml`) points `release run`, `launch create` and `flip` at one
+  app's config; `reconcile --app-config <path>` reconciles only that app (it cannot be combined
+  with `--apps` or `--apps-dir`, exit 2); `--workdir <dir>` (default `.`) is the checkout
+  `release run` builds from and `launch create` drafts a narrative from.
 - `--work-item <ref>` names the work item a release or launch ships, and may be repeated. The
   form is `owner/repo#N`, optionally followed by one alias in the same value
   (`--work-item "owner/repo#12 tt:79543641f61630ca"`). `release run` stores the refs in the
@@ -261,9 +263,16 @@ halyard approve --proposal <id> [--text "final copy"]   # records approval; neve
   stderr and exits 2 the same way. Quote a flag value that contains a space.
 - `reconcile` prints the app slugs it covered as `apps`, ahead of the sweep report — `scanned`
   counts release records, not apps.
-- `--apps-dir <dir>` (default `apps`) points `reconcile`, `maintenance`, `triage`, `preflight`
-  and `payments verify` at a catalogue kept elsewhere, e.g. a git-ignored private one:
+- `--apps-dir <dir>` points `reconcile`, `maintenance`, `triage`, `preflight` and
+  `payments verify` at a catalogue kept elsewhere, e.g. a git-ignored private one:
   `halyard reconcile --apps-dir apps.private`. `--apps <slug>` resolves inside the same directory.
+  The usual setup is to run halyard from an ops directory holding `halyard.config.yml`, `apps/`
+  and `state/`. A caller that cannot choose its working directory passes `--config <path>` and
+  either `--apps-dir <dir>` or a top-level `apps_dir: <dir>` key in that config file (or
+  `reconcile --app-config <path>` for one app). The apps directory is `--apps-dir` if given, else
+  the config's `apps_dir`, else `apps`. A relative path resolves against the working directory,
+  like `coordinator.state_dir`, so such a caller should give absolute paths. `apps_dir` also sets the default `--app-config` path
+  (`<apps dir>/<slug>/app.yml`) for `release run`, `launch create` and `flip`.
 - `release run` exits non-zero on a dead release; `reconcile`/`maintenance` exit non-zero
   (and emit `::warning::` annotations) if any poller/provider errored. A `maintenance`
   source that simply isn't configured (no cert secret, no deadlines calendar, no Renovate
