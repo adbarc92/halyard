@@ -202,11 +202,11 @@ secrets; surface adapters share one interface so the coordinator is surface-agno
 
 ```
 halyard app init [--name <name>] [--slug <slug>] [--surfaces ios,android,web,desktop] [--force]   # scaffold apps/<slug>/app.yml (alias: onboard)
-halyard release run --app <slug> --surface <web|ios|android> --version <v> [--commit <sha>]
+halyard release run --app <slug> --surface <web|ios|android> --version <v> [--commit <sha>] [--app-config <path>] [--workdir <dir>]
 halyard reconcile [--apps <slug,slug>] [--apps-dir <dir>]            # omit --apps to scan every apps/<slug>/app.yml
-halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce per_surface|first_surface|all_surfaces]
+halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce per_surface|first_surface|all_surfaces] [--by <who>] [--app-config <path>] [--workdir <dir>]
 halyard launch link --launch <id> --release <id>
-halyard flip --flag <key> --state on|off [--app <slug>]   # the human gate / launch moment
+halyard flip --flag <key> --state on|off [--app <slug>] [--app-config <path>]   # the human gate / launch moment
 halyard maintenance [--apps <slug,slug>] [--apps-dir <dir>]
 halyard triage [--apps <slug,slug>] [--apps-dir <dir>]               # out-of-band crash triage (see sentry-alert.yml)
 halyard status [--stuck] [--release <id>]          # why each release is where it is (what it's waiting on)
@@ -231,6 +231,14 @@ halyard approve --proposal <id> [--text "final copy"]   # records approval; neve
     `bundle_id`/`asc_app_id`/`team_id` + Apple/ASC + match secrets, `android` a Play
     service-account secret. Validate with `preflight --probe off` (config-only) then `preflight`
     (live) — see [Going live](#going-live).
+- Every command except `app init` and `license` also takes `--config <path>` (the org config,
+  default `halyard.config.yml`); every command that reads or writes records also takes
+  `--state-dir <dir>` (default: the config's `coordinator.state_dir`). `--app-config <path>`
+  (default `apps/<slug>/app.yml`) points `release run`, `launch create` and `flip` at one app's
+  config; `--workdir <dir>` (default `.`) is the checkout `release run` builds from and
+  `launch create` drafts a narrative from.
+- Each command accepts only the flags listed above. Any other flag is an error: the command
+  prints the unknown flag and the flags it accepts to stderr and exits 2 before doing any work.
 - `reconcile` prints the app slugs it covered as `apps`, ahead of the sweep report — `scanned`
   counts release records, not apps.
 - `--apps-dir <dir>` (default `apps`) points `reconcile`, `maintenance`, `triage`, `preflight`

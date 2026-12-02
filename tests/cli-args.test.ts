@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFlags, requireFlag } from "../src/halyard/cli-args.js";
+import { parseFlags, requireFlag, unknownFlags, unknownFlagsMessage } from "../src/halyard/cli-args.js";
 
 describe("§E: CLI flag parsing", () => {
   it("parses --key value pairs", () => {
@@ -16,6 +16,18 @@ describe("§E: CLI flag parsing", () => {
 
   it("ignores non-flag leading tokens (e.g. subcommands handled by the dispatcher)", () => {
     expect(parseFlags(["run", "--app", "aurora"])).toEqual({ app: "aurora" });
+  });
+
+  it("unknownFlags lists the keys outside the accepted set, sorted", () => {
+    expect(unknownFlags({ app: "a", zeta: "1", bogus: "x" }, ["app"])).toEqual(["bogus", "zeta"]);
+    expect(unknownFlags({ app: "a" }, ["app", "surface"])).toEqual([]);
+  });
+
+  it("unknownFlagsMessage names the unknown flags and the accepted set", () => {
+    const msg = unknownFlagsMessage("status", ["bogus"], ["stuck", "release"]);
+    expect(msg).toContain("halyard status: unknown flag --bogus");
+    expect(msg).toContain("accepted: --release, --stuck");
+    expect(unknownFlagsMessage("license", ["x", "y"], [])).toMatch(/unknown flags --x, --y\naccepted: \(none\)/);
   });
 
   it("requireFlag returns a present value and throws on a missing one", () => {

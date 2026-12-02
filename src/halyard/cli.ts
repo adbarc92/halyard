@@ -6,7 +6,7 @@ import { loadAppConfig, loadOrgConfig } from "./config/loader.js";
 import type { AppConfig } from "./config/app-config.schema.js";
 import { discoverAppSlugs } from "./config/discover.js";
 import { assertSupportedBackend, makeBackend } from "./config/backend.js";
-import { parseFlags, requireFlag } from "./cli-args.js";
+import { parseFlags, requireFlag, unknownFlags, unknownFlagsMessage } from "./cli-args.js";
 import { runRelease, releaseSucceeded } from "./coordinator/release-runner.js";
 import { SURFACES, SemverSchema, type Surface } from "./config/primitives.js";
 import type { Release } from "./contracts/release.schema.js";
@@ -57,6 +57,55 @@ import { runOnboard } from "./onboard/init.js";
  */
 
 /**
+ * The flags each command accepts. Anything else is rejected (exit 2) before the command does
+ * any work, so a mistyped or unsupported flag can't be silently dropped.
+ */
+const STATE_FLAGS = ["config", "state-dir"] as const;
+const APPS_FLAGS = ["apps", "apps-dir"] as const;
+export const COMMAND_FLAGS = {
+  "release run": ["app", "surface", "version", "commit", "app-config", "workdir", ...STATE_FLAGS],
+  reconcile: [...APPS_FLAGS, ...STATE_FLAGS],
+  triage: [...APPS_FLAGS, ...STATE_FLAGS],
+  maintenance: [...APPS_FLAGS, ...STATE_FLAGS],
+  status: ["stuck", "release", ...STATE_FLAGS],
+  "payments verify": [...APPS_FLAGS, "config"],
+  preflight: [...APPS_FLAGS, "probe", "config"],
+  license: [],
+  queue: ["all", ...STATE_FLAGS],
+  approve: ["proposal", "text", ...STATE_FLAGS],
+  "launch create": [
+    "app",
+    "feature",
+    "title",
+    "narrative",
+    "tier",
+    "announce",
+    "by",
+    "app-config",
+    "workdir",
+    ...STATE_FLAGS,
+  ],
+  "launch link": ["launch", "release", ...STATE_FLAGS],
+  flip: ["flag", "state", "app", "app-config", ...STATE_FLAGS],
+  "app init": ["name", "slug", "surfaces", "force", "apps-dir"],
+} as const satisfies Record<string, readonly string[]>;
+
+/**
+ * Parse `argv` for `command`, or — if it carries a flag the command doesn't accept — print the
+ * unknown flag(s) and the accepted set to stderr and return null (the caller exits 2).
+ */
+function parseCommandFlags(command: keyof typeof COMMAND_FLAGS, argv: string[]): Record<string, string> | null {
+  const flags = parseFlags(argv);
+  const accepted = COMMAND_FLAGS[command];
+  const unknown = unknownFlags(flags, accepted);
+  if (unknown.length > 0) {
+    console.error(unknownFlagsMessage(command, unknown, accepted));
+    return null;
+  }
+  return flags;
+}
+
+/**
  * Apps to operate on: the explicit --apps list, or every discovered <apps-dir>/<slug>/app.yml.
  * --apps-dir (default `apps`) is the route to a catalogue kept outside the shipped tree.
  */
@@ -80,7 +129,8 @@ function gateMultiApp(apps: AppConfig[]): void {
 }
 
 async function releaseRun(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("release run", argv);
+  if (!flags) return 2;
   const appSlug = requireFlag(flags, "app");
   const surface = requireFlag(flags, "surface") as Surface;
   if (!SURFACES.includes(surface)) {
@@ -137,7 +187,8 @@ async function releaseRun(argv: string[]): Promise<number> {
 }
 
 async function reconcileRun(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("reconcile", argv);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const canonDir = resolve(org.drafting.voice_canon);
@@ -176,7 +227,8 @@ async function reconcileRun(argv: string[]): Promise<number> {
  * this command, so a spike reaches your phone in seconds, not on the next 20-min sweep.
  */
 async function triageCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("triage", argv);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
@@ -199,7 +251,8 @@ function chooseNarrativeDrafter(org: ReturnType<typeof loadOrgConfig>): Narrativ
 }
 
 async function maintenanceCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("maintenance", argv);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
@@ -257,7 +310,8 @@ async function maintenanceCmd(argv: string[]): Promise<number> {
  * `--release <id>` shows one.
  */
 async function statusCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("status", argv);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
@@ -325,7 +379,8 @@ async function paymentsCmd(argv: string[]): Promise<number> {
     console.error("usage: halyard payments verify [--apps <slug,slug>] [--apps-dir <dir>]");
     return 2;
   }
-  const flags = parseFlags(rest);
+  const flags = parseCommandFlags("payments verify", rest);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   assertSupportedBackend(org);
   const apps = loadApps(flags);
@@ -351,7 +406,8 @@ async function paymentsCmd(argv: string[]): Promise<number> {
  * checks (config-only, offline).
  */
 async function preflightCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("preflight", argv);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   assertSupportedBackend(org);
   const apps = loadApps(flags);
@@ -396,7 +452,8 @@ async function preflightCmd(argv: string[]): Promise<number> {
 }
 
 /** `halyard license` — show the resolved entitlement (tier, licensee, Pro features, expiry). */
-async function licenseCmd(): Promise<number> {
+async function licenseCmd(argv: string[]): Promise<number> {
+  if (!parseCommandFlags("license", argv)) return 2;
   const e = getEntitlement();
   console.log(
     JSON.stringify(
@@ -409,7 +466,8 @@ async function licenseCmd(): Promise<number> {
 }
 
 async function queueCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("queue", argv);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
@@ -419,7 +477,8 @@ async function queueCmd(argv: string[]): Promise<number> {
 }
 
 async function approveCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("approve", argv);
+  if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const canonDir = resolve(org.drafting.voice_canon);
@@ -448,7 +507,12 @@ async function approveCmd(argv: string[]): Promise<number> {
 
 async function launchCmd(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
-  const flags = parseFlags(rest);
+  if (sub !== "create" && sub !== "link") {
+    console.error("usage: halyard launch create|link ...");
+    return 2;
+  }
+  const flags = parseCommandFlags(`launch ${sub}`, rest);
+  if (!flags) return 2;
   const orgConfigPath = resolve(flags.config ?? "halyard.config.yml");
   const org = loadOrgConfig(orgConfigPath);
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
@@ -512,7 +576,8 @@ async function launchCmd(argv: string[]): Promise<number> {
 }
 
 async function flipCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("flip", argv);
+  if (!flags) return 2;
   const orgConfigPath = resolve(flags.config ?? "halyard.config.yml");
   const org = loadOrgConfig(orgConfigPath);
   assertSupportedBackend(org);
@@ -563,7 +628,8 @@ function promptLine(question: string): Promise<string> {
  * operator immediately sees the config-only readiness worklist.
  */
 async function appInitCmd(argv: string[]): Promise<number> {
-  const flags = parseFlags(argv);
+  const flags = parseCommandFlags("app init", argv);
+  if (!flags) return 2;
 
   const name = flags.name ?? (await promptLine("App name (e.g. Aurora): "));
   const slug = flags.slug ?? (await promptLine("Slug (lowercase, e.g. aurora): "));
@@ -646,7 +712,7 @@ export async function dispatch(args: string[]): Promise<number> {
     return preflightCmd(sub ? [sub, ...rest] : rest);
   }
   if (command === "license") {
-    return licenseCmd();
+    return licenseCmd(sub ? [sub, ...rest] : rest);
   }
   if (command === "queue") {
     return queueCmd(sub ? [sub, ...rest] : rest);
