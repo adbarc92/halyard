@@ -22,7 +22,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   so a catalogue kept outside `apps/` (e.g. a git-ignored private one) can be acted on.
 - `--work-item <owner/repo#N>` (repeatable, optional alias after a space) on `release run` and
   `launch create`. A release stores the refs as `external_refs.work_items`, a launch as
-  `work_items`; a re-run appends new ones without duplicates. `halyard status` rows gain
+  `work_items`; a re-run of `release run` appends new ones without duplicates, while rerunning
+  `launch create` replaces the launch, work items included. `halyard status` rows gain
   `work_items` and `launch_id`. ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 ### Fixed

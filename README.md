@@ -240,8 +240,12 @@ halyard approve --proposal <id> [--text "final copy"]   # records approval; neve
 - `--work-item <ref>` names the work item a release or launch ships, and may be repeated. The
   form is `owner/repo#N`, optionally followed by one alias in the same value
   (`--work-item "owner/repo#12 tt:79543641f61630ca"`). `release run` stores the refs in the
-  record's `external_refs.work_items` and `launch create` in the launch's `work_items`; either
-  way a ref already present (same `owner/repo#N`) is not added twice.
+  record's `external_refs.work_items` and `launch create` in the launch's `work_items`. A ref
+  repeated in one command (same `owner/repo#N`) is kept once. For a release, a ref already on the
+  record is not added twice when `release run` is re-run. Rerunning `launch create` does not add
+  to the launch: it replaces the launch, so its `work_items` are only the ones given on that
+  run, and the rest of the launch is rebuilt from that run too (its `releases` list starts empty
+  again).
 - `release run` writes `--commit` and the work items when it first creates the record, so a
   release that dies at build or test still carries both. A re-run of the same version appends
   any new work item; a re-run with a different `--commit` exits 1, names both SHAs, and leaves

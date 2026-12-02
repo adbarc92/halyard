@@ -217,4 +217,22 @@ describe("launch create --work-item", () => {
     expect(launch.work_items).toEqual(["owner/repo#12 tt:79543641f61630ca", "owner/repo#14"]);
     expect(() => LaunchSchema.parse(JSON.parse(readFileSync(launchPath(stateDir, launch.launch_id), "utf8")))).not.toThrow();
   });
+
+  it("rerunning launch create replaces the launch, work_items included, as the README says", async () => {
+    const appPath = writeApp("none");
+    const create = (workItem: string) =>
+      dispatch([
+        "launch", "create", "--app", "aurora", "--feature", "offline_sync", "--title", "Offline sync",
+        "--narrative", "Works on the subway.", "--app-config", appPath, "--state-dir", stateDir,
+        "--work-item", workItem,
+      ]);
+    expect(await create("owner/repo#12")).toBe(0);
+    expect(await create("owner/repo#13")).toBe(0);
+    expect(readLaunch(stateDir, "lnch_aurora_offline_sync")!.work_items).toEqual(["owner/repo#13"]);
+
+    // The README must not promise launches the release rule ("not added twice" on a re-run).
+    const readme = readFileSync(resolve(here, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+    expect(readme).toContain("For a release, a ref already on the record is not added twice");
+    expect(readme).toContain("Rerunning `launch create` does not add to the launch: it replaces the launch");
+  });
 });
