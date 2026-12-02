@@ -15,9 +15,16 @@ export interface PublishResult {
   target: string;
 }
 
+/** What the launch behind a publish says about itself, for publishers that keep a record. */
+export interface PublishContext {
+  launchId: string;
+  /** The launch's work items (`owner/repo#N [alias]`); empty when it has none. */
+  workItems: readonly string[];
+}
+
 export interface Publisher {
   /** `endpointRef` is the channel's http publish endpoint secret reference. */
-  publish(channel: string, draft: ChannelDraft, endpointRef: SecretRef): Promise<PublishResult>;
+  publish(channel: string, draft: ChannelDraft, endpointRef: SecretRef, context?: PublishContext): Promise<PublishResult>;
 }
 
 /**
@@ -28,14 +35,29 @@ export interface Publisher {
 export class FilePublisher implements Publisher {
   constructor(private readonly stateDir: string, private readonly now: () => string) {}
 
-  async publish(channel: string, draft: ChannelDraft, _endpointRef: SecretRef): Promise<PublishResult> {
+  async publish(
+    channel: string,
+    draft: ChannelDraft,
+    _endpointRef: SecretRef,
+    context?: PublishContext,
+  ): Promise<PublishResult> {
     const id = publishId(draft);
     const path = join(this.stateDir, "publicity", "published", `${id}.json`);
     if (!existsSync(path)) {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(
         path,
-        JSON.stringify({ id, ...draft, published_at: this.now() }, null, 2) + "\n",
+        JSON.stringify(
+          {
+            id,
+            ...draft,
+            ...(context ? { launch_id: context.launchId } : {}),
+            ...(context && context.workItems.length > 0 ? { work_items: [...context.workItems] } : {}),
+            published_at: this.now(),
+          },
+          null,
+          2,
+        ) + "\n",
         "utf8",
       );
     }

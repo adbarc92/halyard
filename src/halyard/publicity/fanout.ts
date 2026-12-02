@@ -109,7 +109,10 @@ export async function fanOutAnnouncement(
         if (channel.publish.type !== "http") {
           throw new Error(`internal: auto_publish for non-http channel ${channelName}`);
         }
-        const result = await deps.publisher.publish(channelName, draft, channel.publish.endpoint_ref);
+        const result = await deps.publisher.publish(channelName, draft, channel.publish.endpoint_ref, {
+          launchId: launch.launch_id,
+          workItems: launch.work_items ?? [],
+        });
         await markChannel(channelName);
         outcomes.push({ channel: channelName, action: "published", detail: result.url });
         log(`[publicity] ${launch.launch_id}: auto-published ${channelName}`);
