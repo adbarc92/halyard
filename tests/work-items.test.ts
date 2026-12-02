@@ -157,6 +157,45 @@ describe("release run --work-item", () => {
     expect(readRelease(stateDir, REL)!.external_refs.commit_sha).toBe(SHA_A);
   });
 
+  describe("a short recorded SHA", () => {
+    const FULL_A1 = `${SHA_A}${"1".repeat(33)}`;
+    const FULL_A2 = `${SHA_A}${"2".repeat(33)}`;
+    const commitOnRecord = () => readRelease(stateDir, REL)!.external_refs.commit_sha;
+
+    it("agrees with a longer SHA it prefixes, in either direction", async () => {
+      const appPath = writeApp("none");
+      expect(await releaseRun(appPath, ["--commit", FULL_A1])).toBe(0);
+      expect(await releaseRun(appPath, ["--commit", SHA_A])).toBe(0);
+      expect(commitOnRecord()).toBe(FULL_A1);
+    });
+
+    it("is upgraded to the full SHA it prefixes, which then pins the release exactly", async () => {
+      const appPath = writeApp("none");
+      expect(await releaseRun(appPath, ["--commit", SHA_A])).toBe(0);
+      expect(await releaseRun(appPath, ["--commit", FULL_A1])).toBe(0);
+      expect(commitOnRecord()).toBe(FULL_A1);
+      const before = readFileSync(releasePath(stateDir, REL), "utf8");
+
+      // A different full SHA with the same short prefix is a different commit.
+      expect(await releaseRun(appPath, ["--commit", FULL_A2])).toBe(1);
+      expect(stderr()).toContain(FULL_A1);
+      expect(stderr()).toContain(FULL_A2);
+      expect(readFileSync(releasePath(stateDir, REL), "utf8")).toBe(before);
+    });
+
+    it("a recorded `unknown` is upgraded to the first SHA given, which then pins the release", async () => {
+      const appPath = writeApp("none");
+      expect(await releaseRun(appPath, [])).toBe(0);
+      expect(commitOnRecord()).toBe("unknown");
+      expect(await releaseRun(appPath, ["--commit", SHA_A])).toBe(0);
+      expect(commitOnRecord()).toBe(SHA_A);
+      expect(await releaseRun(appPath, ["--commit", FULL_A1])).toBe(0);
+      expect(commitOnRecord()).toBe(FULL_A1);
+      expect(await releaseRun(appPath, ["--commit", SHA_B])).toBe(1);
+      expect(commitOnRecord()).toBe(FULL_A1);
+    });
+  });
+
   it("a malformed --work-item is refused before anything is written", async () => {
     await expect(releaseRun(writeApp("none"), ["--commit", SHA_A, "--work-item", "issue-12"])).rejects.toThrow(
       /--work-item/,

@@ -34,7 +34,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `halyard release run` records the commit when it creates the record at `tagged`, not after
   deploy, so a release that dies at build or test still says which commit it was cut from. A
   re-run of the same version with a different `--commit` now exits 1 naming both SHAs and leaves
-  the record unchanged; before, it silently overwrote the recorded commit.
+  the record unchanged; before, it silently overwrote the recorded commit. A short SHA agrees with
+  a longer one it prefixes, and the record is upgraded to the longer one (a recorded `unknown` to
+  the first SHA given), so two full SHAs that share a short prefix still conflict.
   ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 - Every CLI command now rejects a flag it does not accept: it prints the unknown flag and the

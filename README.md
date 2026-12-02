@@ -245,7 +245,9 @@ halyard approve --proposal <id> [--text "final copy"]   # records approval; neve
 - `release run` writes `--commit` and the work items when it first creates the record, so a
   release that dies at build or test still carries both. A re-run of the same version appends
   any new work item; a re-run with a different `--commit` exits 1, names both SHAs, and leaves
-  the record unchanged — cut a new version for a new commit.
+  the record unchanged — cut a new version for a new commit. A missing `--commit` never conflicts.
+  A short SHA agrees with a longer one it is a prefix of, and the record keeps the longer one, so
+  once a full SHA is recorded the commit must match it exactly.
 - Each `status` row carries the release's `commit_sha`, `work_items` (empty if none) and
   `launch_id` (null for a release not linked to a launch).
 - Each command accepts only the flags listed above. Any other flag is an error: the command

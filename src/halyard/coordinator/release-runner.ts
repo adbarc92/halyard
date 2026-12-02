@@ -55,7 +55,9 @@ export class CommitMismatchError extends Error {
 
 /**
  * Whether a re-run's commit agrees with the recorded one. An unknown commit on either side
- * doesn't conflict, and a short SHA agrees with a full SHA it is a prefix of.
+ * doesn't conflict, and a short SHA agrees with a longer SHA it is a prefix of. Because the
+ * record is upgraded to the longer SHA (see pinnedCommit), two different full SHAs that share a
+ * short prefix still conflict once either has been recorded.
  */
 function sameCommit(recorded: string, requested: string): boolean {
   if (recorded === UNKNOWN_COMMIT || requested === UNKNOWN_COMMIT) return true;
@@ -65,14 +67,25 @@ function sameCommit(recorded: string, requested: string): boolean {
 }
 
 /**
+ * The commit to keep on the record after a run that passed sameCommit: whichever of the two
+ * says more. A known SHA replaces `unknown`, and a longer SHA replaces a short one it extends.
+ */
+function pinnedCommit(recorded: string | undefined, requested: string): string {
+  if (recorded === undefined || recorded === UNKNOWN_COMMIT) return requested;
+  if (requested === UNKNOWN_COMMIT) return recorded;
+  return requested.length > recorded.length ? requested : recorded;
+}
+
+/**
  * The record with its commit and work items filled in: the commit is set if the record has none
- * (or only `unknown`), and new work items are appended without duplicates. Returns the same
- * object when nothing changed, so the caller can skip a write.
+ * (or only `unknown`) and upgraded when the run names a longer SHA it agrees with, and new work
+ * items are appended without duplicates. Returns the same object when nothing changed, so the
+ * caller can skip a write.
  */
 function withIdentityRefs(release: Release, commit: string, workItems: readonly string[]): Release {
   const refs = release.external_refs;
   const recorded = refs.commit_sha;
-  const commitSha = recorded === undefined || (recorded === UNKNOWN_COMMIT && commit !== UNKNOWN_COMMIT) ? commit : recorded;
+  const commitSha = pinnedCommit(recorded, commit);
   const current = refs.work_items ?? [];
   const merged = mergeWorkItems(current, workItems);
   if (commitSha === recorded && merged.length === current.length) return release;
