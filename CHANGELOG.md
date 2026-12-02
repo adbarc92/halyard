@@ -24,7 +24,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `launch create`. A release stores the refs as `external_refs.work_items`, a launch as
   `work_items`; a re-run of `release run` appends new ones without duplicates, while rerunning
   `launch create` replaces the launch, work items included. `halyard status` rows gain
-  `work_items` and `launch_id`. ([#7](https://github.com/adbarc92/halyard/issues/7))
+  `work_items` and `launch_id`. A launch file with `work_items` is rejected by an older halyard,
+  because the launch schema is strict (an unknown field is an error); release records are not
+  affected, since `external_refs` accepts extra fields.
+  ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 ### Fixed
 
@@ -42,8 +45,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Every CLI command now rejects a flag it does not accept: it prints the unknown flag and the
   accepted set to stderr and exits 2 before doing any work. Before, any `--key value` pair was
-  parsed and silently ignored, so a mistyped flag was dropped without a trace.
-  ([#7](https://github.com/adbarc92/halyard/issues/7))
+  parsed and silently ignored, so a mistyped flag was dropped without a trace. `--help` is not a
+  flag either: `halyard <command> --help` now exits 2 and prints the accepted flags, where before
+  `--help` was ignored and the command ran. ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 - Every CLI command now rejects a stray positional token after its subcommand (e.g. `halyard
   status stuck`, `halyard queue all`) the same way: it names the token and exits 2 before doing

@@ -6,7 +6,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatch } from "../src/halyard/cli.js";
 import { LaunchSchema } from "../src/halyard/contracts/launch.schema.js";
-import { ReleaseSchema } from "../src/halyard/contracts/release.schema.js";
+import { ExternalRefsSchema, ReleaseSchema } from "../src/halyard/contracts/release.schema.js";
 import { mergeWorkItems, parseWorkItem, workItemKey } from "../src/halyard/contracts/work-item.js";
 import { launchPath, readLaunch } from "../src/halyard/coordinator/launch-store.js";
 import { readRelease, releasePath } from "../src/halyard/coordinator/record-store.js";
@@ -216,6 +216,27 @@ describe("launch create --work-item", () => {
     const launch = readLaunch(stateDir, "lnch_aurora_offline_sync")!;
     expect(launch.work_items).toEqual(["owner/repo#12 tt:79543641f61630ca", "owner/repo#14"]);
     expect(() => LaunchSchema.parse(JSON.parse(readFileSync(launchPath(stateDir, launch.launch_id), "utf8")))).not.toThrow();
+  });
+
+  it("a launch with work_items does not parse under a launch schema without the field, as the CHANGELOG says", async () => {
+    await dispatch([
+      "launch", "create", "--app", "aurora", "--feature", "offline_sync", "--title", "Offline sync",
+      "--narrative", "Works on the subway.", "--app-config", writeApp("none"), "--state-dir", stateDir,
+      "--work-item", "owner/repo#12",
+    ]);
+    const onDisk = JSON.parse(readFileSync(launchPath(stateDir, "lnch_aurora_offline_sync"), "utf8"));
+    // An older halyard's launch schema: the same strict object, minus work_items.
+    const OlderLaunchSchema = LaunchSchema.omit({ work_items: true });
+    expect(() => OlderLaunchSchema.parse(onDisk)).toThrow(/work_items/);
+    const { work_items: _dropped, ...withoutWorkItems } = onDisk;
+    expect(() => OlderLaunchSchema.parse(withoutWorkItems)).not.toThrow();
+    // A release record's external_refs accepts extra fields, so an older halyard still reads it.
+    expect(ExternalRefsSchema.parse({ work_items: ["owner/repo#12"], future_ref: "x" })).toMatchObject({
+      future_ref: "x",
+    });
+
+    const changelog = readFileSync(resolve(here, "..", "CHANGELOG.md"), "utf8").replace(/\s+/g, " ");
+    expect(changelog).toContain("A launch file with `work_items` is rejected by an older halyard, because the launch schema is strict");
   });
 
   it("rerunning launch create replaces the launch, work_items included, as the README says", async () => {

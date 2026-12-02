@@ -1,6 +1,7 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMAND_FLAGS, dispatch } from "../src/halyard/cli.js";
 
@@ -111,6 +112,15 @@ describe("CLI dispatch (exit-code contract)", () => {
     expect(stderr).toContain('halyard queue: unexpected argument "all"');
     expect(stderr).toContain('halyard launch link: unexpected argument "lnch_x"');
     expect(readdirSync(stateDir)).toEqual([]);
+  });
+
+  it("--help is not a flag: it exits 2 with the accepted set, as the CHANGELOG says", async () => {
+    expect(await dispatch(["status", "--state-dir", stateDir, "--help"])).toBe(2);
+    const stderr = errSpy.mock.calls.map((c: unknown[]) => String(c[0])).join("\n");
+    expect(stderr).toContain("halyard status: unknown flag --help\naccepted: --config, --release, --state-dir, --stuck");
+
+    const changelog = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "..", "CHANGELOG.md"), "utf8");
+    expect(changelog.replace(/\s+/g, " ")).toContain("`--help` is not a flag either: `halyard <command> --help` now exits 2");
   });
 
   it("a flag one command accepts is still unknown to another", async () => {
