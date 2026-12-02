@@ -83,6 +83,28 @@ describe("CLI dispatch (exit-code contract)", () => {
     expect(readdirSync(stateDir)).toEqual([]);
   });
 
+  it("an unquoted --work-item alias exits 2, names the stray token, and writes nothing", async () => {
+    const code = await dispatch([
+      "release", "run", "--app", "aurora", "--surface", "web", "--version", "1.0.0",
+      "--state-dir", stateDir, "--work-item", "owner/repo#12", "tt:abc",
+    ]);
+    expect(code).toBe(2);
+    expect(readdirSync(stateDir)).toEqual([]);
+    const stderr = errSpy.mock.calls.map((c: unknown[]) => String(c[0])).join("\n");
+    expect(stderr).toMatch(/halyard release run: unexpected argument "tt:abc"/);
+  });
+
+  it("a stray positional after the subcommand exits 2 and names the token", async () => {
+    expect(await dispatch(["status", "stuck", "--state-dir", stateDir])).toBe(2);
+    expect(await dispatch(["queue", "all", "--state-dir", stateDir])).toBe(2);
+    expect(await dispatch(["launch", "link", "lnch_x", "--state-dir", stateDir])).toBe(2);
+    const stderr = errSpy.mock.calls.map((c: unknown[]) => String(c[0])).join("\n");
+    expect(stderr).toContain('halyard status: unexpected argument "stuck"');
+    expect(stderr).toContain('halyard queue: unexpected argument "all"');
+    expect(stderr).toContain('halyard launch link: unexpected argument "lnch_x"');
+    expect(readdirSync(stateDir)).toEqual([]);
+  });
+
   it("a flag one command accepts is still unknown to another", async () => {
     // --stuck belongs to status, not queue.
     expect(await dispatch(["queue", "--state-dir", stateDir, "--stuck"])).toBe(2);

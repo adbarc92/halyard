@@ -42,6 +42,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   parsed and silently ignored, so a mistyped flag was dropped without a trace.
   ([#7](https://github.com/adbarc92/halyard/issues/7))
 
+- Every CLI command now rejects a stray positional token after its subcommand (e.g. `halyard
+  status stuck`, `halyard queue all`) the same way: it names the token and exits 2 before doing
+  any work. Before, such tokens were ignored, so an unquoted `--work-item owner/repo#12 tt:abc`
+  stored the ref without its alias. ([#7](https://github.com/adbarc92/halyard/issues/7))
+
 - The CLI no longer exits 0 with no output when reached through `npm link`. The entrypoint guard
   now compares real paths, since the link path in `argv[1]` never matched the resolved module path.
 

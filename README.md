@@ -250,6 +250,9 @@ halyard approve --proposal <id> [--text "final copy"]   # records approval; neve
   `launch_id` (null for a release not linked to a launch).
 - Each command accepts only the flags listed above. Any other flag is an error: the command
   prints the unknown flag and the flags it accepts to stderr and exits 2 before doing any work.
+  No command takes a positional argument after its subcommand either: a stray token (`halyard
+  status stuck`, or the `tt:abc` of an unquoted `--work-item owner/repo#12 tt:abc`) is named on
+  stderr and exits 2 the same way. Quote a flag value that contains a space.
 - `reconcile` prints the app slugs it covered as `apps`, ahead of the sweep report — `scanned`
   counts release records, not apps.
 - `--apps-dir <dir>` (default `apps`) points `reconcile`, `maintenance`, `triage`, `preflight`

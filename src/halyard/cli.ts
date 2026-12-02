@@ -6,7 +6,15 @@ import { loadAppConfig, loadOrgConfig } from "./config/loader.js";
 import type { AppConfig } from "./config/app-config.schema.js";
 import { discoverAppSlugs } from "./config/discover.js";
 import { assertSupportedBackend, makeBackend } from "./config/backend.js";
-import { flagValues, parseFlags, requireFlag, unknownFlags, unknownFlagsMessage } from "./cli-args.js";
+import {
+  flagValues,
+  parseFlags,
+  requireFlag,
+  strayPositionals,
+  strayPositionalsMessage,
+  unknownFlags,
+  unknownFlagsMessage,
+} from "./cli-args.js";
 import { CommitMismatchError, runRelease, releaseSucceeded } from "./coordinator/release-runner.js";
 import { parseWorkItem } from "./contracts/work-item.js";
 import { SURFACES, SemverSchema, type Surface } from "./config/primitives.js";
@@ -93,18 +101,18 @@ export const COMMAND_FLAGS = {
 } as const satisfies Record<string, readonly string[]>;
 
 /**
- * Parse `argv` for `command`, or — if it carries a flag the command doesn't accept — print the
- * unknown flag(s) and the accepted set to stderr and return null (the caller exits 2).
+ * Parse `argv` for `command`, or — if it carries a flag the command doesn't accept, or a token
+ * that is neither a flag nor a flag's value — print what was rejected and the accepted set to
+ * stderr and return null (the caller exits 2).
  */
 function parseCommandFlags(command: keyof typeof COMMAND_FLAGS, argv: string[]): Record<string, string> | null {
   const flags = parseFlags(argv);
   const accepted = COMMAND_FLAGS[command];
+  const stray = strayPositionals(argv);
   const unknown = unknownFlags(flags, accepted);
-  if (unknown.length > 0) {
-    console.error(unknownFlagsMessage(command, unknown, accepted));
-    return null;
-  }
-  return flags;
+  if (stray.length > 0) console.error(strayPositionalsMessage(command, stray, accepted));
+  if (unknown.length > 0) console.error(unknownFlagsMessage(command, unknown, accepted));
+  return stray.length > 0 || unknown.length > 0 ? null : flags;
 }
 
 /**
