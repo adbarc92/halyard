@@ -6,20 +6,60 @@
  */
 export function parseFlags(argv: string[]): Record<string, string> {
   const flags: Record<string, string> = {};
+  for (const [key, value] of flagPairs(argv)) flags[key] = value; // a repeated flag: last wins
+  return flags;
+}
+
+/** Every value given for a repeatable flag, in order (e.g. `--work-item a --work-item b`). */
+export function flagValues(argv: string[], name: string): string[] {
+  return flagPairs(argv)
+    .filter(([key]) => key === name)
+    .map(([, value]) => value);
+}
+
+function flagPairs(argv: string[]): Array<[string, string]> {
+  return scan(argv).pairs;
+}
+
+/**
+ * The tokens in `argv` that are neither a flag nor a flag's value, in order — e.g. the `tt:abc`
+ * of an unquoted `--work-item owner/repo#12 tt:abc`, or the `stuck` of `status stuck`. No command
+ * takes a positional argument after its subcommand, so the CLI rejects any of these.
+ */
+export function strayPositionals(argv: string[]): string[] {
+  return scan(argv).positionals;
+}
+
+function scan(argv: string[]): { pairs: Array<[string, string]>; positionals: string[] } {
+  const pairs: Array<[string, string]> = [];
+  const positionals: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const tok = argv[i];
-    if (tok && tok.startsWith("--")) {
+    if (tok === undefined) continue;
+    if (tok.startsWith("--")) {
       const key = tok.slice(2);
       const next = argv[i + 1];
       if (next !== undefined && !next.startsWith("--")) {
-        flags[key] = next;
+        pairs.push([key, next]);
         i++;
       } else {
-        flags[key] = "true";
+        pairs.push([key, "true"]);
       }
+    } else {
+      positionals.push(tok);
     }
   }
-  return flags;
+  return { pairs, positionals };
+}
+
+/** The stderr message for stray positional tokens: names each one, quoted, and the accepted flags. */
+export function strayPositionalsMessage(command: string, stray: readonly string[], accepted: readonly string[]): string {
+  const list = stray.map((t) => JSON.stringify(t)).join(", ");
+  return (
+    `halyard ${command}: unexpected argument${stray.length === 1 ? "" : "s"} ${list} ` +
+    `(this command takes only flags; quote a flag value that contains spaces)\n` +
+    `accepted: ${accepted.length > 0 ? [...accepted].sort().map((n) => `--${n}`).join(", ") : "(none)"}`
+  );
 }
 
 /**

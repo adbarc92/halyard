@@ -20,6 +20,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A **Limits** section in the README, stating what a failed gate does and does not stop.
 - `--apps-dir <dir>` on `reconcile`, `maintenance`, `triage`, `preflight` and `payments verify`,
   so a catalogue kept outside `apps/` (e.g. a git-ignored private one) can be acted on.
+- `--work-item <owner/repo#N>` (repeatable, optional alias after a space) on `release run` and
+  `launch create`. A release stores the refs as `external_refs.work_items`, a launch as
+  `work_items`; a re-run of `release run` appends new ones without duplicates, while rerunning
+  `launch create` replaces the launch, work items included. `halyard status` rows gain
+  `work_items` and `launch_id`. A launch file with `work_items` is rejected by an older halyard,
+  because the launch schema is strict (an unknown field is an error); release records are not
+  affected, since `external_refs` accepts extra fields.
+  ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 ### Fixed
 
@@ -27,10 +35,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   re-run judged only the current run's gates, so a now-passing build and test deployed while the
   record still said `dead`.
 
+- `halyard release run` records the commit when it creates the record at `tagged`, not after
+  deploy, so a release that dies at build or test still says which commit it was cut from. A
+  re-run of the same version with a different `--commit` now exits 1 naming both SHAs and leaves
+  the record unchanged; before, it silently overwrote the recorded commit. A short SHA agrees with
+  a longer one it prefixes, and the record is upgraded to the longer one (a recorded `unknown` to
+  the first SHA given), so two full SHAs that share a short prefix still conflict.
+  ([#7](https://github.com/adbarc92/halyard/issues/7))
+
 - Every CLI command now rejects a flag it does not accept: it prints the unknown flag and the
   accepted set to stderr and exits 2 before doing any work. Before, any `--key value` pair was
-  parsed and silently ignored, so a mistyped flag was dropped without a trace.
-  ([#7](https://github.com/adbarc92/halyard/issues/7))
+  parsed and silently ignored, so a mistyped flag was dropped without a trace. `--help` is not a
+  flag either: `halyard <command> --help` now exits 2 and prints the accepted flags, where before
+  `--help` was ignored and the command ran. ([#7](https://github.com/adbarc92/halyard/issues/7))
+
+- Every CLI command now rejects a stray positional token after its subcommand (e.g. `halyard
+  status stuck`, `halyard queue all`) the same way: it names the token and exits 2 before doing
+  any work. Before, such tokens were ignored, so an unquoted `--work-item owner/repo#12 tt:abc`
+  stored the ref without its alias. ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 - The CLI no longer exits 0 with no output when reached through `npm link`. The entrypoint guard
   now compares real paths, since the link path in `argv[1]` never matched the resolved module path.

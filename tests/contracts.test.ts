@@ -40,6 +40,12 @@ describe("M0 verify: contracts validate sample records", () => {
     expect(() => LaunchSchema.parse(validLaunch)).not.toThrow();
   });
 
+  it("a launch may carry work_items (owner/repo#N, optional alias), and need not", () => {
+    const withItems = { ...validLaunch, work_items: ["owner/repo#12 tt:79543641f61630ca", "owner/repo#13"] };
+    expect(LaunchSchema.parse(withItems).work_items).toEqual(withItems.work_items);
+    expect(LaunchSchema.parse(validLaunch).work_items).toBeUndefined();
+  });
+
   it("accepts a valid release record", () => {
     expect(() => ReleaseSchema.parse(validRelease)).not.toThrow();
   });
@@ -75,6 +81,11 @@ describe("M0 verify: contracts reject malformed records", () => {
     const bad = structuredClone(validRelease);
     bad.state = "frozen";
     expect(() => ReleaseSchema.parse(bad)).toThrow();
+  });
+
+  it("rejects a launch work item that is not owner/repo#N", () => {
+    expect(() => LaunchSchema.parse({ ...validLaunch, work_items: ["repo#12"] })).toThrow(/owner\/repo#N/);
+    expect(() => LaunchSchema.parse({ ...validLaunch, work_items: "owner/repo#12" })).toThrow();
   });
 
   it("rejects a launch_id with the wrong prefix", () => {

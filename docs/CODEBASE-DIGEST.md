@@ -28,7 +28,7 @@ toggles. Feature-complete and certified green; the only material in-flight work 
 | Add/route a CLI command | [`src/halyard/cli.ts`](../src/halyard/cli.ts) (`dispatch()`) |
 | Change legal state transitions | [`src/halyard/coordinator/state-machine.ts`](../src/halyard/coordinator/state-machine.ts) (`LEGAL_TRANSITIONS`) |
 | Change how external truth is polled | [`src/halyard/coordinator/reconcile.ts`](../src/halyard/coordinator/reconcile.ts) + [`coordinator/sources/`](../src/halyard/coordinator/sources/) |
-| Change the data model | [`src/halyard/contracts/`](../src/halyard/contracts/) (`release.schema.ts`, `launch.schema.ts`, `proposal.schema.ts`, `state.ts`) |
+| Change the data model | [`src/halyard/contracts/`](../src/halyard/contracts/) (`release.schema.ts`, `launch.schema.ts`, `proposal.schema.ts`, `state.ts`, `work-item.ts`) |
 | Add/modify a build-deploy surface | [`src/halyard/surfaces/`](../src/halyard/surfaces/) (`web.ts`/`ios.ts`/`android.ts`/`desktop.ts`) |
 | Change flag-provider behavior | [`src/halyard/flags/`](../src/halyard/flags/) (`select.ts`, `file-client.ts`, `http-client.ts`) |
 | Change publicity / channels | [`src/halyard/publicity/`](../src/halyard/publicity/) (`fanout.ts`, `channels.ts`, `select.ts`) |

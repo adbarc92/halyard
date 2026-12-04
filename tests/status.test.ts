@@ -40,6 +40,41 @@ describe("status summary", () => {
     expect(summarizeRelease(withSha, now()).commit_sha).toBe("c2ce937");
   });
 
+  it("a row has exactly these keys, including work_items and launch_id", () => {
+    const r = newRelease({ releaseId: "rel_aurora_web_0.0.83", app: "aurora", surface: "web", version: "0.0.83" });
+    const row = summarizeRelease(r, now());
+    expect(Object.keys(row).sort()).toEqual(
+      [
+        "release_id",
+        "app",
+        "surface",
+        "version",
+        "state",
+        "waiting_on",
+        "last_transition",
+        "age_hours",
+        "flag",
+        "review_status",
+        "flag_state",
+        "commit_sha",
+        "work_items",
+        "launch_id",
+        "stuck",
+      ].sort(),
+    );
+    expect(row.work_items).toEqual([]);
+    expect(row.launch_id).toBeNull();
+
+    const bound = {
+      ...r,
+      launch_id: "lnch_aurora_offline_sync",
+      external_refs: { work_items: ["owner/repo#12 tt:79543641f61630ca", "owner/repo#13"] },
+    };
+    const boundRow = summarizeRelease(bound, now());
+    expect(boundRow.work_items).toEqual(["owner/repo#12 tt:79543641f61630ca", "owner/repo#13"]);
+    expect(boundRow.launch_id).toBe("lnch_aurora_offline_sync");
+  });
+
   it("web uploaded waits on the flag flip; ios uploaded waits on App Store review", () => {
     const web = newRelease({ releaseId: "rel_a_web_1", app: "a", surface: "web", version: "1" });
     const ios = newRelease({ releaseId: "rel_a_ios_1", app: "a", surface: "ios", version: "1" });

@@ -20,6 +20,10 @@ export interface ReleaseStatus {
   flag_state: string | null;
   /** The commit the release was cut from — the one ref that ties it back to a merged change. */
   commit_sha: string | null;
+  /** The work items (`owner/repo#N [alias]`) the release ships; empty when none were given. */
+  work_items: string[];
+  /** The launch the release is bound to, or null for a standalone release. */
+  launch_id: string | null;
   /** In-flight or rolled back — i.e. not a settled `live`/`dead`. Drives `status --stuck`. */
   stuck: boolean;
 }
@@ -71,6 +75,8 @@ export function summarizeRelease(release: Release, now: string): ReleaseStatus {
     review_status: strRef(release.external_refs, "review_status"),
     flag_state: strRef(release.external_refs, "flag_state"),
     commit_sha: strRef(release.external_refs, "commit_sha"),
+    work_items: [...(release.external_refs.work_items ?? [])],
+    launch_id: release.launch_id,
     stuck: release.state !== "live" && release.state !== "dead",
   };
 }

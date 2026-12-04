@@ -2,6 +2,7 @@ import { z } from "zod";
 import { SurfaceSchema } from "../config/primitives.js";
 import { LaunchIdSchema, ReleaseIdSchema } from "./launch.schema.js";
 import { ReleaseStateSchema } from "./state.js";
+import { WorkItemSchema } from "./work-item.js";
 
 /**
  * Release record (§3) — the projection, per surface per version. The coordinator
@@ -35,6 +36,10 @@ export const ExternalRefsSchema = z
     // internal/alpha/beta tracks (which rest at `uploaded` and flip via the flag).
     play_version_code: z.string().optional(),
     play_track: z.enum(["internal", "alpha", "beta", "production"]).optional(),
+    // The commit the release was cut from and the work items it ships, both written when the
+    // record is first created at `tagged`, so a release that ends `dead` still carries them.
+    commit_sha: z.string().optional(),
+    work_items: z.array(WorkItemSchema).optional(),
   })
   .passthrough(); // forward-compat: other surfaces add their own external ids
 

@@ -8,6 +8,7 @@ import { appendTransition, newRelease } from "./record-store.js";
 import type { Backend } from "./ports.js";
 import { applyTransition, isTerminal } from "./state-machine.js";
 import { collectChangelog } from "./changelog.js";
+import { mergeWorkItems } from "../contracts/work-item.js";
 
 /**
  * The release runner is the spine the workflow invokes (M1). It is surface-agnostic:
@@ -30,6 +31,68 @@ export interface RunReleaseInput {
   runner: CommandRunner;
   now: () => string;
   log?: (message: string) => void;
+  /** Work items (`owner/repo#N [alias]`) this release ships; appended to the record, deduplicated. */
+  workItems?: readonly string[];
+}
+
+/** Placeholder the CLI passes when no `--commit` was given. Not a SHA, so it never conflicts. */
+const UNKNOWN_COMMIT = "unknown";
+
+/** A re-run of a version named a different commit than the one on its record. */
+export class CommitMismatchError extends Error {
+  constructor(
+    readonly releaseId: string,
+    readonly recordedCommit: string,
+    readonly requestedCommit: string,
+  ) {
+    super(
+      `${releaseId} was cut from commit ${recordedCommit}; refusing to re-run it from commit ` +
+        `${requestedCommit} (the record is unchanged — cut a new version for a new commit)`,
+    );
+    this.name = "CommitMismatchError";
+  }
+}
+
+/**
+ * Whether a re-run's commit agrees with the recorded one. An unknown commit on either side
+ * doesn't conflict, and a short SHA agrees with a longer SHA it is a prefix of. Because the
+ * record is upgraded to the longer SHA (see pinnedCommit), two different full SHAs that share a
+ * short prefix still conflict once either has been recorded.
+ */
+function sameCommit(recorded: string, requested: string): boolean {
+  if (recorded === UNKNOWN_COMMIT || requested === UNKNOWN_COMMIT) return true;
+  const a = recorded.toLowerCase();
+  const b = requested.toLowerCase();
+  return a.startsWith(b) || b.startsWith(a);
+}
+
+/**
+ * The commit to keep on the record after a run that passed sameCommit: whichever of the two
+ * says more. A known SHA replaces `unknown`, and a longer SHA replaces a short one it extends.
+ */
+function pinnedCommit(recorded: string | undefined, requested: string): string {
+  if (recorded === undefined || recorded === UNKNOWN_COMMIT) return requested;
+  if (requested === UNKNOWN_COMMIT) return recorded;
+  return requested.length > recorded.length ? requested : recorded;
+}
+
+/**
+ * The record with its commit and work items filled in: the commit is set if the record has none
+ * (or only `unknown`) and upgraded when the run names a longer SHA it agrees with, and new work
+ * items are appended without duplicates. Returns the same object when nothing changed, so the
+ * caller can skip a write.
+ */
+function withIdentityRefs(release: Release, commit: string, workItems: readonly string[]): Release {
+  const refs = release.external_refs;
+  const recorded = refs.commit_sha;
+  const commitSha = pinnedCommit(recorded, commit);
+  const current = refs.work_items ?? [];
+  const merged = mergeWorkItems(current, workItems);
+  if (commitSha === recorded && merged.length === current.length) return release;
+  return {
+    ...release,
+    external_refs: { ...refs, commit_sha: commitSha, ...(merged.length > 0 ? { work_items: merged } : {}) },
+  };
 }
 
 export function releaseIdFor(slug: string, surface: Surface, version: string): string {
@@ -64,9 +127,20 @@ export async function runRelease(input: RunReleaseInput): Promise<Release> {
   };
 
   // Load an existing record (replay-safe) or create a fresh one at `tagged`.
-  let release =
-    (await input.backend.records.read(releaseId)) ??
-    newRelease({ releaseId, app: slug, surface: input.surface, version: input.version });
+  const existing = await input.backend.records.read(releaseId);
+
+  // A version is cut from one commit. A re-run naming a different commit is refused before
+  // anything is written, so the record keeps the commit it was created with.
+  const recordedCommit = existing?.external_refs.commit_sha;
+  if (recordedCommit !== undefined && !sameCommit(recordedCommit, input.commit)) {
+    throw new CommitMismatchError(releaseId, recordedCommit, input.commit);
+  }
+
+  // The commit and the work items go on the record when it is first created, so a release
+  // that dies at build or test still carries both. A re-run appends any new work item.
+  const created = existing ?? newRelease({ releaseId, app: slug, surface: input.surface, version: input.version });
+  let release = withIdentityRefs(created, input.commit, input.workItems ?? []);
+  if (existing && release !== existing) release = await persist(release);
 
   // `dead` is terminal: a release a gate already killed is never re-run. Without this the
   // gates below would judge only *this* run, and a now-green build+test would deploy while
@@ -145,7 +219,6 @@ export async function runRelease(input: RunReleaseInput): Promise<Release> {
     ...release,
     external_refs: {
       ...release.external_refs,
-      commit_sha: input.commit,
       preview_url: deploy.previewUrl,
       deploy_target: String(deploy.details.target ?? ""),
       ...(deploy.externalRefs ?? {}),

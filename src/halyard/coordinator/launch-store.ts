@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { LaunchSchema, type Launch } from "../contracts/launch.schema.js";
 import type { Release } from "../contracts/release.schema.js";
+import { mergeWorkItems } from "../contracts/work-item.js";
 import type { AnnouncePolicy, Tier } from "../config/org-config.schema.js";
 
 /**
@@ -44,9 +45,12 @@ export function newLaunch(args: {
   announcePolicy: AnnouncePolicy;
   tier: Tier;
   flag: string;
+  /** Work items (`owner/repo#N [alias]`) the launch ships; deduplicated, first appearance kept. */
+  workItems?: readonly string[];
   createdBy: string;
   createdAt: string;
 }): Launch {
+  const workItems = mergeWorkItems([], args.workItems ?? []);
   return {
     launch_id: `lnch_${args.app}_${args.feature}`,
     app: args.app,
@@ -56,6 +60,7 @@ export function newLaunch(args: {
     tier: args.tier,
     releases: [],
     flag: args.flag,
+    ...(workItems.length > 0 ? { work_items: workItems } : {}),
     created_by: args.createdBy,
     created_at: args.createdAt,
   };
