@@ -22,6 +22,29 @@ export function parseFlags(argv: string[]): Record<string, string> {
   return flags;
 }
 
+/**
+ * The flags in `flags` that are not in `accepted`, sorted. A command declares the flags it
+ * accepts; anything else is a typo or a flag it doesn't support, and is rejected rather than
+ * silently ignored.
+ */
+export function unknownFlags(flags: Record<string, string>, accepted: readonly string[]): string[] {
+  return Object.keys(flags)
+    .filter((k) => !accepted.includes(k))
+    .sort();
+}
+
+/**
+ * The stderr message for unknown flags: names each one and the accepted set, so the caller can
+ * see what was dropped and what to type instead.
+ */
+export function unknownFlagsMessage(command: string, unknown: readonly string[], accepted: readonly string[]): string {
+  const list = (names: readonly string[]): string => names.map((n) => `--${n}`).join(", ");
+  return (
+    `halyard ${command}: unknown flag${unknown.length === 1 ? "" : "s"} ${list(unknown)}\n` +
+    `accepted: ${accepted.length > 0 ? list([...accepted].sort()) : "(none)"}`
+  );
+}
+
 export function requireFlag(flags: Record<string, string>, name: string): string {
   const v = flags[name];
   if (!v) {

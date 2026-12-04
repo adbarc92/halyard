@@ -27,6 +27,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   re-run judged only the current run's gates, so a now-passing build and test deployed while the
   record still said `dead`.
 
+- Every CLI command now rejects a flag it does not accept: it prints the unknown flag and the
+  accepted set to stderr and exits 2 before doing any work. Before, any `--key value` pair was
+  parsed and silently ignored, so a mistyped flag was dropped without a trace.
+  ([#7](https://github.com/adbarc92/halyard/issues/7))
+
 - The CLI no longer exits 0 with no output when reached through `npm link`. The entrypoint guard
   now compares real paths, since the link path in `argv[1]` never matched the resolved module path.
 
