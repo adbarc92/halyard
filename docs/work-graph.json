@@ -1,0 +1,490 @@
+{
+  "repo": "halyard",
+  "roadmap": "No roadmap file on main (owner ruling 2026-12-04: \"Graph from open issues and any other documented gaps\"). Sources: open issues #9 and #11; docs/state.md; docs/TEST-PLAN.md; docs/LAUNCH-READINESS.md; README.md Limits; review notes on PRs #14 and #19",
+  "built_from": "f9701c0",
+  "updated": "2026-12-04",
+  "constraints": [
+    {
+      "id": "K1",
+      "rule": "This is a public repository: app configs, catalogue names, secrets and anything from private repositories stay out of tracked files.",
+      "learned_from": "owner ruling 2026-12-04"
+    },
+    {
+      "id": "K2",
+      "rule": "A user-visible change edits README.md and CHANGELOG.md: list both in writes and order such nodes.",
+      "learned_from": "PRs #17-#20"
+    },
+    {
+      "id": "K3",
+      "rule": "CI runs typecheck, lint, test:coverage, smoke:bin and smoke:lap. It does not run web:test, so a change under web/ runs it locally.",
+      "learned_from": "code: .github/workflows/ci.yml"
+    },
+    {
+      "id": "K4",
+      "rule": "The five invariants hold: coordinator is a projection; gates are deterministic booleans; transitions have dedup keys; config holds secret references only; third-party posts stay human.",
+      "learned_from": "README.md"
+    },
+    {
+      "id": "K5",
+      "rule": "The operator drives outward or irreversible actions: real flag flips, tag pushes, third-party posts.",
+      "learned_from": "docs/CODEBASE-DIGEST.md Gotchas"
+    }
+  ],
+  "omitted": [
+    {
+      "item": "PR #14: Prettier reformat of existing files; linting .svelte files",
+      "why": "optional: the PR offers them only if wanted"
+    },
+    {
+      "item": "docs/PROVIDERS.md: Windows Authenticode",
+      "why": "built and deliberately off by default"
+    },
+    {
+      "item": "README.md Limits: a failed gate does not fail the launch, and flip checks no release state",
+      "why": "documented design boundary; no source asks to change it"
+    },
+    {
+      "item": "README.md Limits: the web console reads apps/ only",
+      "why": "covered by R19"
+    },
+    {
+      "item": "design.md illustrative commands (PR #18 note); stale web-auth wording in docs/state.md and docs/CODEBASE-DIGEST.md; old test counts in docs",
+      "why": "doc drift, left to a status audit"
+    },
+    {
+      "item": "Passing AUDIENCE_INGEST_* into the workflows (issue #11)",
+      "why": "depends on where operations run, asked on LRAPP"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "I9",
+      "title": "Put the status row under a contract",
+      "kind": "task",
+      "source": "issue #9",
+      "status": "todo",
+      "deps": [],
+      "writes": [
+        "tests/contracts/",
+        "tests/status-contract.test.ts",
+        "scripts/contract-hash.ts",
+        "package.json",
+        "README.md",
+        "CHANGELOG.md",
+        "tests/status.test.ts"
+      ],
+      "done_when": "A contract file with a sample covers one status row with every key a real row has; adding, removing or renaming a field fails a test that pins the contract's SHA-256 and the exact key set; a script prints that hash, identical on a Windows checkout and in CI (line endings normalised)",
+      "verify": "npm test -- status-contract, shown failing with one row field renamed; CI green; fresh-context review of the PR",
+      "undo": "wide",
+      "size": "S",
+      "issue": 9,
+      "open": [
+        "The issue lists 10 row fields but a real row has 15 (adds last_transition, age_hours, review_status, flag_state, stuck). This node pins all 15: confirm",
+        "Does the queue proposal shape need the same test? The issue asks for it only if it is consumed the same way",
+        "tests/status.test.ts already pins the row's key set (PR #18): reuse or replace it"
+      ]
+    },
+    {
+      "id": "G11",
+      "title": "Owner go-ahead for a publisher that sends a bearer token to audience",
+      "kind": "gate",
+      "source": "issue #11",
+      "status": "todo",
+      "deps": [],
+      "open": [
+        "Go ahead with issue #11 now? It handles a secret and sends announcement text to another service",
+        "Which channels use the publisher? The publisher port is called only for owned auto-publish channels, while third-party channels stage a proposal",
+        "What is sent for a launch-wide announcement, or for a release with no work item?"
+      ]
+    },
+    {
+      "id": "I11",
+      "title": "AudiencePublisher: send an announcement to audience for approval",
+      "kind": "task",
+      "source": "issue #11",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "G11",
+          "hard": true,
+          "why": "security-sensitive: a bearer token and an outbound request need the owner's go-ahead"
+        },
+        {
+          "on": "I9",
+          "hard": false,
+          "why": "both edit README.md and CHANGELOG.md; the contract goes first"
+        },
+        {
+          "on": "P-live-arm",
+          "hard": false,
+          "why": "both edit docs/LAUNCH-READINESS.md"
+        }
+      ],
+      "writes": [
+        "src/halyard/publicity/",
+        "src/halyard/index.ts",
+        "tests/audience-publisher.test.ts",
+        "README.md",
+        "CHANGELOG.md",
+        "docs/CREDENTIALS.md",
+        "docs/LAUNCH-READINESS.md",
+        "scripts/smoke/lap.ts",
+        "tests/smoke-lap.test.ts"
+      ],
+      "done_when": "A fake-fetch test asserts URL, Authorization header and exact body, with workItemId taken from the release's work_items and several items listed in one post; the idempotency key comes from release id and channel; with either AUDIENCE_INGEST_URL or AUDIENCE_INGEST_TOKEN unset this publisher is not selected and selection is otherwise unchanged; a non-2xx response is an error with the status and the record is not marked published; the token appears in no log or record; the offline lap refuses to run when either variable is set",
+      "verify": "npm test -- audience-publisher; npm run smoke:lap; CI green; fresh-context security review of the PR",
+      "undo": "wide",
+      "size": "M",
+      "issue": 11,
+      "open": [
+        "The publish context carries the launch id and the launch's work items, but the issue wants the release id and the release's work items: extend the context",
+        "The body shows one externalRef.workItemId, yet several work items must go in one post: in the text only?",
+        "The receiving service is not verified from this repository; the done-when is offline only"
+      ]
+    },
+    {
+      "id": "R19",
+      "title": "Close the apps_dir review follow-ups",
+      "kind": "task",
+      "source": "PR #19 review notes, items 1-3 and 5; README.md Limits (web console reads apps/ only)",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "I11",
+          "hard": false,
+          "why": "both edit README.md and CHANGELOG.md; the open issue goes first"
+        },
+        {
+          "on": "TPCI",
+          "hard": false,
+          "why": "web/ changes are better checked once CI runs the web suite"
+        }
+      ],
+      "writes": [
+        "web/src/lib/server/project.ts",
+        "web/tests/",
+        "tests/apps-dir.test.ts",
+        "src/halyard/cli.ts",
+        "README.md",
+        "CHANGELOG.md",
+        "docs/INTEGRATION.md"
+      ],
+      "done_when": "The web console reads the configured apps_dir, resolved as the CLI resolves it, with a web test; tests cover release run and launch create taking the default app path from apps_dir, and the app init change; README says app init still scaffolds into ./apps; reconcile --app-config with no value exits 2",
+      "verify": "npm test -- apps-dir; npm run web:test; fresh-context review of the PR",
+      "undo": "wide",
+      "size": "M",
+      "open": [
+        "Should the console honour apps_dir? The review also allows only saying in CHANGELOG that it does not; this node assumes it honours it",
+        "PR #19 item 4: should a relative apps_dir resolve against the config file instead of the working directory?",
+        "Item 5 (reconcile --app-config with no value) was rated low"
+      ]
+    },
+    {
+      "id": "P-state-commit",
+      "title": "Commit new state subfolders from workflows",
+      "kind": "task",
+      "source": "proposed",
+      "status": "todo",
+      "deps": [],
+      "writes": [
+        "scripts/commit-state.sh",
+        "tests/commit-state.test.ts"
+      ],
+      "done_when": "On a temporary repository, commit-state.sh commits a file in a state/ subfolder that is not yet tracked (it lists files, not the new directory)",
+      "verify": "a test running the script against a temporary repository with a new state subfolder, shown failing on the current script; fresh-context review of the PR",
+      "undo": "wide",
+      "size": "S",
+      "open": [
+        "Found by reading the script (porcelain reports a new folder as one entry and cp has no -r); not reproduced"
+      ]
+    },
+    {
+      "id": "RL2",
+      "title": "Keep a dead release record written in CI",
+      "kind": "task",
+      "source": "README.md Limits: dead is final only where the record survives",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "P-state-commit",
+          "hard": true,
+          "why": "both change how the record is committed, and the commit script must handle new paths first"
+        },
+        {
+          "on": "R19",
+          "hard": false,
+          "why": "both edit README.md and CHANGELOG.md"
+        }
+      ],
+      "writes": [
+        ".github/workflows/release.yml",
+        "scripts/commit-state.sh",
+        "tests/release-workflow.test.ts",
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "done_when": "When release run fails a gate in release.yml, the dead record is committed back and the workflow still ends red; the workflow loads state/ from origin/main before release run, so re-running the same tag refuses; the README limit is removed",
+      "verify": "a test on the workflow steps; fresh-context review of the PR; owner smoke: a planted failing gate on a scratch tag leaves a dead record, and re-running the tag refuses",
+      "undo": "wide",
+      "size": "S",
+      "open": [
+        "The README states this as a limit; no issue asks to change it. Fix it or keep it?",
+        "In this public repository the committed record lands in state/: is that wanted?",
+        "What should a deploy failure (record left at tested) or a commit mismatch write back?"
+      ]
+    },
+    {
+      "id": "P-live-arm",
+      "title": "Make live publishing in the reconcile cron opt-in",
+      "kind": "task",
+      "source": "proposed",
+      "status": "todo",
+      "deps": [],
+      "writes": [
+        ".github/workflows/reconcile.yml",
+        "docs/LAUNCH-READINESS.md"
+      ],
+      "done_when": "reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and the readiness doc says so",
+      "verify": "a read of the workflow diff by a fresh-context reviewer; owner smoke: a dispatched reconcile run with the variable unset publishes through the file publisher",
+      "undo": "wide",
+      "size": "S",
+      "open": [
+        "docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow. HALYARD_LIVE_FLAGS is hard-coded too: same treatment?"
+      ]
+    },
+    {
+      "id": "TPCI",
+      "title": "Run the web console suite in CI",
+      "kind": "task",
+      "source": "docs/TEST-PLAN.md Rung 0; PR #14 'Not in this PR'",
+      "status": "todo",
+      "deps": [],
+      "writes": [
+        ".github/workflows/ci.yml"
+      ],
+      "done_when": "ci.yml runs npm run web:test on pull requests and pushes to main, and a failing web test turns the run red",
+      "verify": "CI run on the PR shows the web test step and its pass count; fresh-context review of the PR",
+      "undo": "wide",
+      "size": "S",
+      "open": [
+        "PR #19 reports web:test failing once under an unattended runner, cause unknown"
+      ]
+    },
+    {
+      "id": "TPR2",
+      "title": "Offline gates and dry runs green on current main",
+      "kind": "task",
+      "source": "docs/TEST-PLAN.md Rungs 0-2 and exit criteria",
+      "status": "todo",
+      "deps": [],
+      "writes": [
+        "docs/state.md"
+      ],
+      "done_when": "docs/state.md records the commit and exit code 0 for npm run typecheck, test:coverage, web:test, build, verify:launch and demo",
+      "verify": "npm run typecheck && npm run test:coverage && npm run web:test && npm run build && npm run verify:launch && npm run demo",
+      "undo": "cheap",
+      "size": "S",
+      "open": [
+        "Rung 2 also lists halyard preflight --probe off, but by the code it needs the approval, flag and monitoring settings; it is left to TPR3"
+      ]
+    },
+    {
+      "id": "TPAUTH",
+      "title": "Owner runs the manual web console auth checks",
+      "kind": "decision",
+      "source": "docs/TEST-PLAN.md Rung 1b manual verification; docs/state.md Open",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "TPR2",
+          "hard": false,
+          "why": "cheaper checks first, and both results go in docs/state.md"
+        }
+      ],
+      "open": [
+        "Run the seven numbered checks and record each result. The auth code is on main; no record shows the checks were run"
+      ]
+    },
+    {
+      "id": "LRAPP",
+      "title": "Choose the first launch: app, surface and integrations",
+      "kind": "decision",
+      "source": "docs/TEST-PLAN.md exit criteria; docs/LAUNCH-READINESS.md section 1",
+      "status": "todo",
+      "deps": [],
+      "open": [
+        "Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so",
+        "Where do operations run: a private repository or directory, or here? The workflows discover apps/ in this checkout and commit state/ to this public repository"
+      ]
+    },
+    {
+      "id": "LRHOOK",
+      "title": "Owner sets the approval webhook and receives a test notification",
+      "kind": "decision",
+      "source": "docs/LAUNCH-READINESS.md section 1 (do this first)",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "LRAPP",
+          "hard": false,
+          "why": "easier once the first launch is chosen"
+        }
+      ],
+      "open": [
+        "Set HALYARD_APPROVAL_WEBHOOK where the coordinator runs and confirm a test notification reaches your phone"
+      ]
+    },
+    {
+      "id": "LRWIRE",
+      "title": "Owner provides secrets and app config for the first surface",
+      "kind": "decision",
+      "source": "docs/LAUNCH-READINESS.md section 1 go-live checklist",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "LRAPP",
+          "hard": true,
+          "why": "the secrets and app config depend on which app, surface and integrations are chosen"
+        },
+        {
+          "on": "LRHOOK",
+          "hard": false,
+          "why": "the readiness doc puts the webhook first"
+        }
+      ],
+      "open": [
+        "Provide the secrets and app config for the chosen surface, keeping both out of this repository"
+      ]
+    },
+    {
+      "id": "TPR3",
+      "title": "Live smoke per integration and live preflight",
+      "kind": "decision",
+      "source": "docs/TEST-PLAN.md Rung 3 and exit criteria; docs/SMOKE.md",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "LRWIRE",
+          "hard": true,
+          "why": "each smoke test needs the real credentials and app config"
+        },
+        {
+          "on": "LRHOOK",
+          "hard": true,
+          "why": "the approval and Sentry smokes pass only if the notification arrives"
+        },
+        {
+          "on": "P-state-commit",
+          "hard": true,
+          "why": "the reconcile and Sentry smokes can create new state folders that the script cannot commit"
+        },
+        {
+          "on": "P-live-arm",
+          "hard": true,
+          "why": "the reconcile smoke dispatches a workflow that has live publishing hard-coded on"
+        }
+      ],
+      "open": [
+        "Run the Rung 3 smoke for each integration the first launch uses, then halyard preflight with probes on; both must pass"
+      ]
+    },
+    {
+      "id": "TPRB",
+      "title": "Rehearse rollback",
+      "kind": "decision",
+      "source": "docs/TEST-PLAN.md exit criteria",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "TPR3",
+          "hard": false,
+          "why": "ladder order: integrations proven before a rehearsal"
+        }
+      ],
+      "open": [
+        "Flip off to rolled_back, then back on to live#2, with no second announcement. Against the real provider or the file flag client?"
+      ]
+    },
+    {
+      "id": "LRSHIP",
+      "title": "Owner ships the first release dark and links it to a launch",
+      "kind": "decision",
+      "source": "docs/LAUNCH-READINESS.md sections 1 and 2",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "TPR3",
+          "hard": true,
+          "why": "a real release is outward; its integrations must pass their smokes first"
+        }
+      ],
+      "open": [
+        "Run launch create (flag born off), release and launch link until halyard status --release shows the release waiting on the flag flip"
+      ]
+    },
+    {
+      "id": "TPG4",
+      "title": "Owner go-ahead for the first staged real launch",
+      "kind": "gate",
+      "source": "docs/TEST-PLAN.md exit criteria; docs/LAUNCH-READINESS.md section 2",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "LRSHIP",
+          "hard": true,
+          "why": "the go/no-go needs a linked release waiting on the flip"
+        },
+        {
+          "on": "TPR2",
+          "hard": true,
+          "why": "exit criterion: dry runs green"
+        },
+        {
+          "on": "TPAUTH",
+          "hard": true,
+          "why": "exit criterion: the manual auth checks pass"
+        },
+        {
+          "on": "TPR3",
+          "hard": true,
+          "why": "exit criterion: every used integration smoked and preflight exits 0"
+        },
+        {
+          "on": "TPRB",
+          "hard": true,
+          "why": "exit criterion: rollback rehearsed at least once"
+        },
+        {
+          "on": "TPCI",
+          "hard": false,
+          "why": "preferred: the web suite gates in CI before a launch"
+        }
+      ],
+      "open": [
+        "Does the per-launch go/no-go pass, and do you approve flipping the flag?"
+      ]
+    },
+    {
+      "id": "TPR4",
+      "title": "Staged real launch on the lowest-stakes surface",
+      "kind": "task",
+      "source": "docs/TEST-PLAN.md Rung 4",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "TPG4",
+          "hard": true,
+          "why": "the flip is user-visible and publicity fires on it"
+        }
+      ],
+      "writes": [
+        "outside:production feature flag",
+        "outside:published announcements"
+      ],
+      "done_when": "The operator flips the flag on; halyard status shows the release live; owned channels are published or recorded as intended; halyard queue holds the third-party drafts unposted; the flip-off command is ready",
+      "verify": "owner smoke: docs/LAUNCH-READINESS.md section 2, then halyard status and halyard queue",
+      "undo": "hard",
+      "size": "S"
+    }
+  ]
+}
