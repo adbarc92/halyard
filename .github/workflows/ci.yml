@@ -41,3 +41,8 @@ jobs:
       # The tests call dispatch in-process; this runs the packed, installed bin (GAP-S12).
       - name: Installed-bin smoke
         run: npm run smoke:bin
+
+      # One work item through launch create → release run → link/flip/reconcile, checked in the
+      # release, launch, status and publisher records. Offline; refuses to run if a live variable is set.
+      - name: Full-lap smoke
+        run: npm run smoke:lap

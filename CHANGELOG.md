@@ -25,6 +25,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   path for `release run`, `launch create` and `flip`. `reconcile --app-config <path>` reconciles
   one app, as `release run` and `launch create` already could.
   ([#8](https://github.com/adbarc92/halyard/issues/8))
+- `npm run smoke:lap` (a CI step): runs `launch create`, `release run`, `launch link`, `flip` and
+  `reconcile` through the real CLI, offline, in a scratch folder, and checks one `--work-item` is in
+  the release record, the launch record, the `status` row and the FilePublisher record. It refuses
+  to run if any `HALYARD_LIVE_*`, `BLOG_PUBLISH_URL`, `EMAIL_SEND_URL`, `HALYARD_APPROVAL_WEBHOOK`
+  or `ANTHROPIC_API_KEY` is set. ([#10](https://github.com/adbarc92/halyard/issues/10))
+- A launch's work items are written into the file publisher's record (`work_items`, `launch_id`),
+  so a published post traces back to the issue it announces. The HTTP publisher's request is unchanged.
 - `--work-item <owner/repo#N>` (repeatable, optional alias after a space) on `release run` and
   `launch create`. A release stores the refs as `external_refs.work_items`, a launch as
   `work_items`; a re-run of `release run` appends new ones without duplicates, while rerunning
