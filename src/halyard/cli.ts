@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadAppConfig, loadOrgConfig } from "./config/loader.js";
 import type { AppConfig } from "./config/app-config.schema.js";
+import type { OrgConfig } from "./config/org-config.schema.js";
 import { discoverAppSlugs } from "./config/discover.js";
 import { assertSupportedBackend, makeBackend } from "./config/backend.js";
 import {
@@ -73,7 +74,7 @@ const STATE_FLAGS = ["config", "state-dir"] as const;
 const APPS_FLAGS = ["apps", "apps-dir"] as const;
 export const COMMAND_FLAGS = {
   "release run": ["app", "surface", "version", "commit", "work-item", "app-config", "workdir", ...STATE_FLAGS],
-  reconcile: [...APPS_FLAGS, ...STATE_FLAGS],
+  reconcile: [...APPS_FLAGS, "app-config", ...STATE_FLAGS],
   triage: [...APPS_FLAGS, ...STATE_FLAGS],
   maintenance: [...APPS_FLAGS, ...STATE_FLAGS],
   status: ["stuck", "release", ...STATE_FLAGS],
@@ -116,11 +117,24 @@ function parseCommandFlags(command: keyof typeof COMMAND_FLAGS, argv: string[]):
 }
 
 /**
- * Apps to operate on: the explicit --apps list, or every discovered <apps-dir>/<slug>/app.yml.
- * --apps-dir (default `apps`) is the route to a catalogue kept outside the shipped tree.
+ * The app catalogue directory: --apps-dir, else the config's `apps_dir`, else `apps` — each
+ * resolved against the working directory.
  */
-function loadApps(flags: Record<string, string>): AppConfig[] {
-  const appsDir = resolve(flags["apps-dir"] ?? "apps");
+function appsDirFor(flags: Record<string, string>, org: OrgConfig): string {
+  return resolve(flags["apps-dir"] ?? org.apps_dir ?? "apps");
+}
+
+/** One app's config path: --app-config, else <apps dir>/<slug>/app.yml. */
+function appConfigPathFor(flags: Record<string, string>, org: OrgConfig, slug: string): string {
+  return resolve(flags["app-config"] ?? join(appsDirFor(flags, org), slug, "app.yml"));
+}
+
+/**
+ * Apps to operate on: the explicit --apps list, or every discovered <apps dir>/<slug>/app.yml.
+ * The apps dir (see appsDirFor) is the route to a catalogue kept outside the shipped tree.
+ */
+function loadApps(flags: Record<string, string>, org: OrgConfig): AppConfig[] {
+  const appsDir = appsDirFor(flags, org);
   const explicit = (flags.apps ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -149,11 +163,8 @@ async function releaseRun(argv: string[]): Promise<number> {
   const version = requireFlag(flags, "version");
   const commit = flags.commit ?? "unknown";
 
-  const orgConfigPath = resolve(flags.config ?? "halyard.config.yml");
-  const appConfigPath = resolve(flags["app-config"] ?? `apps/${appSlug}/app.yml`);
-
-  const org = loadOrgConfig(orgConfigPath);
-  const app = loadAppConfig(appConfigPath);
+  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  const app = loadAppConfig(appConfigPathFor(flags, org, appSlug));
 
   // Validate the tag-derived inputs before they touch the filesystem / any command — a
   // malformed version or commit (e.g. from a hand-pushed tag) fails loudly here.
@@ -208,11 +219,16 @@ async function releaseRun(argv: string[]): Promise<number> {
 async function reconcileRun(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("reconcile", argv);
   if (!flags) return 2;
+  // --app-config names exactly one app, so a catalogue selector alongside it would be ignored.
+  if (flags["app-config"] && (flags.apps || flags["apps-dir"])) {
+    console.error("halyard reconcile: --app-config names one app; it cannot be combined with --apps or --apps-dir");
+    return 2;
+  }
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const canonDir = resolve(org.drafting.voice_canon);
   const backend = makeBackend(org, { stateDir, canonDir });
-  const apps = loadApps(flags);
+  const apps = flags["app-config"] ? [loadAppConfig(resolve(flags["app-config"]))] : loadApps(flags, org);
   const now = () => new Date().toISOString();
 
   const r = await runFullReconcile({ org, apps, backend, stateDir, canonDir, now, log: (m) => console.error(m) });
@@ -252,7 +268,7 @@ async function triageCmd(argv: string[]): Promise<number> {
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
   const now = () => new Date().toISOString();
-  const apps = loadApps(flags);
+  const apps = loadApps(flags, org);
   gateMultiApp(apps); // acts across apps → Pro for >1
 
   const notifier: Notifier = makeNotifier(org, stateDir, now);
@@ -276,7 +292,7 @@ async function maintenanceCmd(argv: string[]): Promise<number> {
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
   const now = () => new Date().toISOString();
-  const apps = loadApps(flags);
+  const apps = loadApps(flags, org);
   gateMultiApp(apps); // acts across apps → Pro for >1
 
   const notifier = makeNotifier(org, stateDir, now);
@@ -402,7 +418,7 @@ async function paymentsCmd(argv: string[]): Promise<number> {
   if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   assertSupportedBackend(org);
-  const apps = loadApps(flags);
+  const apps = loadApps(flags, org);
 
   let anyFail = false;
   const report = [];
@@ -429,7 +445,7 @@ async function preflightCmd(argv: string[]): Promise<number> {
   if (!flags) return 2;
   const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
   assertSupportedBackend(org);
-  const apps = loadApps(flags);
+  const apps = loadApps(flags, org);
   const probe = flags.probe !== "off";
 
   let allReady = true;
@@ -542,7 +558,7 @@ async function launchCmd(argv: string[]): Promise<number> {
     const appSlug = requireFlag(flags, "app");
     const feature = requireFlag(flags, "feature");
     const title = requireFlag(flags, "title");
-    const app = loadAppConfig(resolve(flags["app-config"] ?? `apps/${appSlug}/app.yml`));
+    const app = loadAppConfig(appConfigPathFor(flags, org, appSlug));
     const flag = flagKeyFor(app.flags.naming, app.app.slug, feature);
     const workItems = flagValues(rest, "work-item").map(parseWorkItem);
 
@@ -611,7 +627,7 @@ async function flipCmd(argv: string[]): Promise<number> {
   // --app selects the live provider's config (base URL + token ref); without it the flip
   // targets the git-backed file client (the local default).
   const appsForFlip = flags.app
-    ? [loadAppConfig(resolve(flags["app-config"] ?? `apps/${flags.app}/app.yml`))]
+    ? [loadAppConfig(appConfigPathFor(flags, org, flags.app))]
     : [];
 
   // The human gate. Flipping the flag is the launch moment; the next reconcile projects
@@ -677,14 +693,14 @@ async function appInitCmd(argv: string[]): Promise<number> {
   for (const s of result.secrets) console.error(`  - ${s}`);
   console.error(`(set the flag provider's flags.api_url too once you have one)`);
 
-  // Show the config-only readiness worklist immediately. preflight resolves apps from the
-  // default `apps/` dir, so only auto-run it when we scaffolded there (no custom --apps-dir).
-  // preflight exits non-zero until the secrets above are present — that's expected on a fresh
-  // scaffold, so its code is informational here and NOT propagated as this command's exit code
-  // (the scaffold itself succeeded).
+  // Show the config-only readiness worklist immediately. Only auto-run it when we scaffolded in
+  // the default `apps/` dir (no custom --apps-dir), and pass that dir so a config `apps_dir` key
+  // doesn't send preflight looking elsewhere. preflight exits non-zero until the secrets above
+  // are present — that's expected on a fresh scaffold, so its code is informational here and NOT
+  // propagated as this command's exit code (the scaffold itself succeeded).
   if (!flags["apps-dir"]) {
     console.error(`\nReadiness so far (halyard preflight --probe off):`);
-    await preflightCmd(["--apps", result.slug, "--probe", "off"]);
+    await preflightCmd(["--apps", result.slug, "--apps-dir", appsDir, "--probe", "off"]);
   } else {
     console.error(`\nRun \`halyard preflight --probe off\` to see the config-only readiness worklist.`);
   }
@@ -751,7 +767,7 @@ export async function dispatch(args: string[]): Promise<number> {
   console.error(
     "usage:\n" +
       "  halyard release run --app <slug> --surface <surface> --version <v> [--commit <sha>] [--work-item <owner/repo#N>]...\n" +
-      "  halyard reconcile [--apps <slug,slug>] [--apps-dir <dir>]\n" +
+      "  halyard reconcile [--apps <slug,slug>] [--apps-dir <dir>] [--app-config <path>]\n" +
       "  halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce ...] [--work-item <owner/repo#N>]...\n" +
       "  halyard launch link --launch <id> --release <id>\n" +
       "  halyard flip --flag <key> --state on|off [--app <slug>]\n" +

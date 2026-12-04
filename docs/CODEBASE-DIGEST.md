@@ -85,7 +85,7 @@ third-party `social_post` proposals stage to the queue for human `approve`. Roll
 | Command | Purpose |
 |---------|---------|
 | `release run --app --surface --version [--commit]` | Single release: build→test→deploy (exits non-zero on `dead`) |
-| `reconcile [--apps]` | Poll external truth, apply transitions, fire publicity/agents |
+| `reconcile [--apps] [--apps-dir] [--app-config]` | Poll external truth, apply transitions, fire publicity/agents |
 | `launch create --app --feature --title [--narrative] [--tier] [--announce]` | Create launch; flag born OFF; drafts narrative seed if omitted |
 | `launch link --launch --release` | Bind a release to a launch |
 | `flip --flag --state on\|off [--app]` | The human launch moment / rollback |
