@@ -89,13 +89,9 @@
       "title": "Owner go-ahead for a publisher that sends a bearer token to audience",
       "kind": "gate",
       "source": "issue #11",
-      "status": "todo",
+      "status": "done",
       "deps": [],
-      "open": [
-        "Go ahead with issue #11 now? It handles a secret and sends announcement text to another service",
-        "Which channels use the publisher? The publisher port is called only for owned auto-publish channels, while third-party channels stage a proposal",
-        "What is sent for a launch-wide announcement, or for a release with no work item?"
-      ]
+      "note": "Resolved 2026-12-05 by the owner's ruling \"Build now; merge rule gates (Recommended)\": docs/decisions/0001-audience-publisher-build-may-start.md. The start of building I11 is no longer held; its PR follows the repo's merge rule. The real ingest token and the publish-endpoint secrets stay the owner's (LRWIRE, G-pub). The two design questions moved to I11's open list"
     },
     {
       "id": "EXT-aud",
@@ -154,7 +150,9 @@
       "open": [
         "The publish context carries the launch id and the launch's work items, but the issue wants the release id and the release's work items: extend the context",
         "The body shows one externalRef.workItemId, yet several work items must go in one post: in the text only?",
-        "The receiving service is not verified from this repository; the done-when is offline only"
+        "The receiving service is not verified from this repository; the done-when is offline only",
+        "Which channels use the publisher? The publisher port is called only for owned auto-publish channels, while third-party channels stage a proposal",
+        "What is sent for a launch-wide announcement, or for a release with no work item?"
       ]
     },
     {
@@ -376,6 +374,7 @@
       "kind": "gate",
       "source": "docs/LAUNCH-READINESS.md section 1 (owned publish); src/halyard/publicity/select.ts",
       "status": "todo",
+      "note": "Stays with the owner after the 2026-12-05 build ruling: adding these secrets is a switch-on, which that ruling leaves to the owner (docs/decisions/0001-audience-publisher-build-may-start.md)",
       "open": [
         "Add BLOG_PUBLISH_URL and EMAIL_SEND_URL? Once they resolve, the 20-minute reconcile cron auto-publishes owned channels on the next live transition, with or without HALYARD_LIVE_PUBLISH",
         "Should the channel secrets alone arm auto-publish (select.ts:36-42)? The cron commits state/ to this public repo."

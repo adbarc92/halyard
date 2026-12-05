@@ -13,7 +13,6 @@
 
 ## Owner queue
 
-- **G11** (gate) Owner go-ahead for a publisher that sends a bearer token to audience — Go ahead with issue #11 now? It handles a secret and sends announcement text to another service; Which channels use the publisher? The publisher port is called only for owned auto-publish channels, while third-party channels stage a proposal; What is sent for a launch-wide announcement, or for a release with no work item?
 - **LRAPP** (decision) Choose the first launch: app, surface and integrations — Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so; Where do operations run: a private repository or directory, or here? The workflows discover apps/ in this checkout and commit state/ to this public repository
 - **G-pub** (gate) Owner go-ahead to add the owned-channel publish secrets — Add BLOG_PUBLISH_URL and EMAIL_SEND_URL? Once they resolve, the 20-minute reconcile cron auto-publishes owned channels on the next live transition, with or without HALYARD_LIVE_PUBLISH; Should the channel secrets alone arm auto-publish (select.ts:36-42)? The cron commits state/ to this public repo.
 
@@ -24,8 +23,8 @@
 
 Earliest start along hard deps. Nodes in one wave may run in parallel unless listed under conflicts.
 
-- Wave 1: I9, G11, EXT-aud, R19, P-state-commit, P-live-arm, TPCI, TPR2, TPAUTH, LRAPP, LRHOOK, G-pub, TPRB
-- Wave 2: I11, RL2, LRWIRE
+- Wave 1: I9, EXT-aud, I11, R19, P-state-commit, P-live-arm, TPCI, TPR2, TPAUTH, LRAPP, LRHOOK, G-pub, TPRB
+- Wave 2: RL2, LRWIRE
 - Wave 3: TPR3
 - Wave 4: LRSHIP
 - Wave 5: TPG4
@@ -44,7 +43,6 @@ _None._
 ```mermaid
 flowchart LR
   I9["I9: Put the status row under a contract"]:::ready
-  G11{{"G11: Owner go-ahead for a publisher that sends a bearer token to audience"}}:::ready
   EXT_aud["EXT-aud: audience carries externalRef on posts and accepts the ingest token"]:::ready
   I11["I11: AudiencePublisher: send an announcement to audience for approval"]:::blocked
   R19["R19: Close the apps_dir review follow-ups"]:::blocked
@@ -63,6 +61,7 @@ flowchart LR
   LRSHIP{{"LRSHIP: Owner ships the first release dark and links it to a launch"}}:::blocked
   TPG4{{"TPG4: Owner go-ahead for the first staged real launch"}}:::blocked
   TPR4["TPR4: Staged real launch on the lowest-stakes surface"]:::blocked
+  G11{{"G11: Owner go-ahead for a publisher that sends a bearer token to audience"}}:::done
   G11 --> I11
   I9 -.-> I11
   P_live_arm -.-> I11
@@ -116,9 +115,8 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 
 ### G11 — Owner go-ahead for a publisher that sends a bearer token to audience
 
-- **Kind / status:** gate · ready
+- **Kind / status:** gate · done
 - **Source:** issue #11
-- **Open:** Go ahead with issue #11 now? It handles a secret and sends announcement text to another service; Which channels use the publisher? The publisher port is called only for owned auto-publish channels, while third-party channels stage a proposal; What is sent for a launch-wide announcement, or for a release with no work item?
 
 ### EXT-aud — audience carries externalRef on posts and accepts the ingest token
 
@@ -139,7 +137,7 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 - **Done when:** A fake-fetch test asserts URL, Authorization header and exact body, with workItemId taken from the release's work_items and several items listed in one post; the idempotency key comes from release id and channel; with either AUDIENCE_INGEST_URL or AUDIENCE_INGEST_TOKEN unset this publisher is not selected and selection is otherwise unchanged; a non-2xx response is an error with the status and the record is not marked published; the token appears in no log or record; the offline lap refuses to run when either variable is set
 - **Verify:** `npm test -- audience-publisher; npm run smoke:lap; CI green; fresh-context security review of the PR`
 - **Undo:** wide
-- **Open:** The publish context carries the launch id and the launch's work items, but the issue wants the release id and the release's work items: extend the context; The body shows one externalRef.workItemId, yet several work items must go in one post: in the text only?; The receiving service is not verified from this repository; the done-when is offline only
+- **Open:** The publish context carries the launch id and the launch's work items, but the issue wants the release id and the release's work items: extend the context; The body shows one externalRef.workItemId, yet several work items must go in one post: in the text only?; The receiving service is not verified from this repository; the done-when is offline only; Which channels use the publisher? The publisher port is called only for owned auto-publish channels, while third-party channels stage a proposal; What is sent for a launch-wide announcement, or for a release with no work item?
 
 ### R19 — Close the apps_dir review follow-ups
 

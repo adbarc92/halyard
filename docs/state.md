@@ -13,6 +13,7 @@ What survives between sessions. Read at the start of a session, append at the en
 
 - The human flag flip, not store approval, is the launch; no model decides ship, promote, flip or post: [README](../README.md) Status.
 - Windows Authenticode is built but ships disabled: [README](../README.md) Status.
+- 2026-12-05: issue #11's AudiencePublisher may be built now, gated by the merge rule; the real ingest token and the owned-channel publish secrets (`BLOG_PUBLISH_URL`, `EMAIL_SEND_URL`) stay the owner's: [decision 0001](decisions/0001-audience-publisher-build-may-start.md). Work graph node G11 is done; G-pub stays an owner gate.
 
 ## Dead ends
 
