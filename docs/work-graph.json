@@ -2,7 +2,7 @@
   "repo": "halyard",
   "roadmap": "No roadmap file on main (owner ruling 2026-12-04: \"Graph from open issues and any other documented gaps\"). Sources: open issues #9 and #11; docs/state.md; docs/TEST-PLAN.md; docs/LAUNCH-READINESS.md; README.md Limits; review notes on PRs #14 and #19",
   "built_from": "f9701c0",
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "constraints": [
     {
       "id": "K1",
@@ -98,6 +98,16 @@
       ]
     },
     {
+      "id": "EXT-aud",
+      "title": "audience carries externalRef on posts and accepts the ingest token",
+      "kind": "external",
+      "source": "issue #11 (the receiving service)",
+      "status": "todo",
+      "open": [
+        "The publisher body and bearer token follow the receiving service's contract; it is not built or verified from this repository"
+      ]
+    },
+    {
       "id": "I11",
       "title": "AudiencePublisher: send an announcement to audience for approval",
       "kind": "task",
@@ -118,6 +128,11 @@
           "on": "P-live-arm",
           "hard": false,
           "why": "both edit docs/LAUNCH-READINESS.md"
+        },
+        {
+          "on": "EXT-aud",
+          "hard": false,
+          "why": "the body shape and token follow the receiving service's contract; the offline done-when can start before it lands"
         }
       ],
       "writes": [
@@ -244,8 +259,8 @@
         ".github/workflows/reconcile.yml",
         "docs/LAUNCH-READINESS.md"
       ],
-      "done_when": "reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and the readiness doc says so",
-      "verify": "a read of the workflow diff by a fresh-context reviewer; owner smoke: a dispatched reconcile run with the variable unset publishes through the file publisher",
+      "done_when": "reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md says so, and says that the owned-channel endpoint secrets alone arm HttpPublisher",
+      "verify": "a unit test: makePublisher returns FilePublisher with HALYARD_LIVE_PUBLISH unset and no endpoint secret resolvable; the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR",
       "undo": "wide",
       "size": "S",
       "open": [
@@ -276,7 +291,28 @@
       "kind": "task",
       "source": "docs/TEST-PLAN.md Rungs 0-2 and exit criteria",
       "status": "todo",
-      "deps": [],
+      "deps": [
+        {
+          "on": "I9",
+          "hard": false,
+          "why": "record \"green on current main\" after this lane merges, not before"
+        },
+        {
+          "on": "TPCI",
+          "hard": false,
+          "why": "record \"green on current main\" after this lane merges, not before"
+        },
+        {
+          "on": "P-state-commit",
+          "hard": false,
+          "why": "record \"green on current main\" after this lane merges, not before"
+        },
+        {
+          "on": "P-live-arm",
+          "hard": false,
+          "why": "record \"green on current main\" after this lane merges, not before"
+        }
+      ],
       "writes": [
         "docs/state.md"
       ],
@@ -335,6 +371,17 @@
       ]
     },
     {
+      "id": "G-pub",
+      "title": "Owner go-ahead to add the owned-channel publish secrets",
+      "kind": "gate",
+      "source": "docs/LAUNCH-READINESS.md section 1 (owned publish); src/halyard/publicity/select.ts",
+      "status": "todo",
+      "open": [
+        "Add BLOG_PUBLISH_URL and EMAIL_SEND_URL? Once they resolve, the 20-minute reconcile cron auto-publishes owned channels on the next live transition, with or without HALYARD_LIVE_PUBLISH",
+        "Should the channel secrets alone arm auto-publish (select.ts:36-42)? The cron commits state/ to this public repo."
+      ]
+    },
+    {
       "id": "LRWIRE",
       "title": "Owner provides secrets and app config for the first surface",
       "kind": "decision",
@@ -350,6 +397,16 @@
           "on": "LRHOOK",
           "hard": false,
           "why": "the readiness doc puts the webhook first"
+        },
+        {
+          "on": "P-live-arm",
+          "hard": true,
+          "why": "the publish secrets must not land while the cron hard-codes live publishing on"
+        },
+        {
+          "on": "G-pub",
+          "hard": true,
+          "why": "the channel secrets arm auto-publish by themselves (select.ts:36-42)"
         }
       ],
       "open": [
