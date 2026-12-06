@@ -8,6 +8,8 @@ What survives between sessions. Read at the start of a session, append at the en
 - Spine runs offline and green: 470 tests, 91 web tests, per [TEST-PLAN](TEST-PLAN.md) and [CODEBASE-DIGEST](CODEBASE-DIGEST.md), re-verified 2026-10-12.
 - Web-console auth boundary was the in-flight work, not yet merged when the digest was written: [CODEBASE-DIGEST](CODEBASE-DIGEST.md).
 - Live providers are exercised only in CI/production: [README](../README.md) Status.
+- 2026-12-04 merges: unknown CLI flags exit 2 before any work (#17), work-item ids carried through release and launch (#18), the `apps_dir` config key and `reconcile --app-config` (#19), and a full-lap smoke of the work-item path in CI (#20). Test counts above were not re-run.
+- Work graph on main since 2026-12-05 (#21, #22): [work-graph](work-graph.md). Changing `HALYARD_LIVE_PUBLISH` in `reconcile.yml` (node P-live-flag) waits on owner gate G-live29 (rulings shortlist #29); on main it is still hard-coded to `"1"`.
 
 ## Decisions
 
