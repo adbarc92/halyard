@@ -8,13 +8,12 @@
 |---|---|---|---|---|
 | **I9** | Put the status row under a contract | A contract file with a sample covers one status row with every key a real row has; adding, removing or renaming a field fails a test that pins the contract's SHA-256 and the exact key set; a script prints that hash, identical on a Windows checkout and in CI (line endings normalised) | wide | tests/contracts/, tests/status-contract.test.ts, scripts/contract-hash.ts, package.json, README.md, CHANGELOG.md, tests/status.test.ts |
 | **P-state-commit** | Commit new state subfolders from workflows | On a temporary repository, commit-state.sh commits a file in a state/ subfolder that is not yet tracked (it lists files, not the new directory) | wide | scripts/commit-state.sh, tests/commit-state.test.ts |
-| **P-live-arm** | Make live publishing in the reconcile cron opt-in | reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md says so, and says that the owned-channel endpoint secrets alone arm HttpPublisher | wide | .github/workflows/reconcile.yml, docs/LAUNCH-READINESS.md |
+| **P-live-arm** | Make live publishing in the reconcile cron opt-in | An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md names the arm switch | wide | .github/workflows/reconcile.yml, src/halyard/publicity/select.ts, tests/publicity-select.test.ts, docs/LAUNCH-READINESS.md |
 | **TPCI** | Run the web console suite in CI | ci.yml runs npm run web:test on pull requests and pushes to main, and a failing web test turns the run red | wide | .github/workflows/ci.yml |
 
 ## Owner queue
 
-- **LRAPP** (decision) Choose the first launch: app, surface and integrations — Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so; Where do operations run: a private repository or directory, or here? The workflows discover apps/ in this checkout and commit state/ to this public repository
-- **G-pub** (gate) Owner go-ahead to add the owned-channel publish secrets — Add BLOG_PUBLISH_URL and EMAIL_SEND_URL? Once they resolve, the 20-minute reconcile cron auto-publishes owned channels on the next live transition, with or without HALYARD_LIVE_PUBLISH; Should the channel secrets alone arm auto-publish (select.ts:36-42)? The cron commits state/ to this public repo.
+- **LRAPP** (decision) Choose the first launch: app, surface and integrations — Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so
 
 **Waiting on outside events:**
 - **EXT-aud** audience carries externalRef on posts and accepts the ingest token
@@ -23,16 +22,17 @@
 
 Earliest start along hard deps. Nodes in one wave may run in parallel unless listed under conflicts.
 
-- Wave 1: I9, EXT-aud, I11, R19, P-state-commit, P-live-arm, TPCI, TPR2, TPAUTH, LRAPP, LRHOOK, G-pub, TPRB
-- Wave 2: RL2, LRWIRE
-- Wave 3: TPR3
-- Wave 4: LRSHIP
-- Wave 5: TPG4
-- Wave 6: TPR4
+- Wave 1: I9, EXT-aud, I11, R19, P-state-commit, P-live-arm, TPCI, TPR2, TPAUTH, LRAPP, LRHOOK, TPRB
+- Wave 2: G-pub
+- Wave 3: LRWIRE
+- Wave 4: TPR3
+- Wave 5: LRSHIP
+- Wave 6: TPG4
+- Wave 7: TPR4
 
 ## Critical path
 
-P-live-arm → LRWIRE → TPR3 → LRSHIP → TPG4 → TPR4 (weight 2; S=1, M=2, L=3)
+P-live-arm → G-pub → LRWIRE → TPR3 → LRSHIP → TPG4 → TPR4 (weight 2; S=1, M=2, L=3)
 
 ## Parallel conflicts
 
@@ -47,14 +47,13 @@ flowchart LR
   I11["I11: AudiencePublisher: send an announcement to audience for approval"]:::blocked
   R19["R19: Close the apps_dir review follow-ups"]:::blocked
   P_state_commit["P-state-commit: Commit new state subfolders from workflows"]:::ready
-  RL2["RL2: Keep a dead release record written in CI"]:::blocked
   P_live_arm["P-live-arm: Make live publishing in the reconcile cron opt-in"]:::ready
   TPCI["TPCI: Run the web console suite in CI"]:::ready
   TPR2["TPR2: Offline gates and dry runs green on current main"]:::blocked
   TPAUTH{{"TPAUTH: Owner runs the manual web console auth checks"}}:::blocked
   LRAPP{{"LRAPP: Choose the first launch: app, surface and integrations"}}:::ready
   LRHOOK{{"LRHOOK: Owner sets the approval webhook and receives a test notification"}}:::blocked
-  G_pub{{"G-pub: Owner go-ahead to add the owned-channel publish secrets"}}:::ready
+  G_pub{{"G-pub: Owner go-ahead to add the owned-channel publish secrets"}}:::blocked
   LRWIRE{{"LRWIRE: Owner provides secrets and app config for the first surface"}}:::blocked
   TPR3{{"TPR3: Live smoke per integration and live preflight"}}:::blocked
   TPRB{{"TPRB: Rehearse rollback"}}:::blocked
@@ -68,14 +67,13 @@ flowchart LR
   EXT_aud -.-> I11
   I11 -.-> R19
   TPCI -.-> R19
-  P_state_commit --> RL2
-  R19 -.-> RL2
   I9 -.-> TPR2
   TPCI -.-> TPR2
   P_state_commit -.-> TPR2
   P_live_arm -.-> TPR2
   TPR2 -.-> TPAUTH
   LRAPP -.-> LRHOOK
+  P_live_arm --> G_pub
   LRAPP --> LRWIRE
   LRHOOK -.-> LRWIRE
   P_live_arm --> LRWIRE
@@ -150,7 +148,7 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 - **Done when:** The web console reads the configured apps_dir, resolved as the CLI resolves it, with a web test; tests cover release run and launch create taking the default app path from apps_dir, and the app init change; README says app init still scaffolds into ./apps; reconcile --app-config with no value exits 2
 - **Verify:** `npm test -- apps-dir; npm run web:test; fresh-context review of the PR`
 - **Undo:** wide
-- **Open:** Should the console honour apps_dir? The review also allows only saying in CHANGELOG that it does not; this node assumes it honours it; PR #19 item 4: should a relative apps_dir resolve against the config file instead of the working directory?; Item 5 (reconcile --app-config with no value) was rated low
+- **Open:** PR #19 item 4: should a relative apps_dir resolve against the config file instead of the working directory?; Item 5 (reconcile --app-config with no value) was rated low
 
 ### P-state-commit — Commit new state subfolders from workflows
 
@@ -162,26 +160,13 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 - **Undo:** wide
 - **Open:** Found by reading the script (porcelain reports a new folder as one entry and cp has no -r); not reproduced
 
-### RL2 — Keep a dead release record written in CI
-
-- **Kind / status:** task · blocked · size S
-- **Source:** README.md Limits: dead is final only where the record survives
-- **Depends on:**
-  - P-state-commit (hard): both change how the record is committed, and the commit script must handle new paths first
-  - R19 (soft): both edit README.md and CHANGELOG.md
-- **Writes:** .github/workflows/release.yml, scripts/commit-state.sh, tests/release-workflow.test.ts, README.md, CHANGELOG.md
-- **Done when:** When release run fails a gate in release.yml, the dead record is committed back and the workflow still ends red; the workflow loads state/ from origin/main before release run, so re-running the same tag refuses; the README limit is removed
-- **Verify:** `a test on the workflow steps; fresh-context review of the PR; owner smoke: a planted failing gate on a scratch tag leaves a dead record, and re-running the tag refuses`
-- **Undo:** wide
-- **Open:** The README states this as a limit; no issue asks to change it. Fix it or keep it?; In this public repository the committed record lands in state/: is that wanted?; What should a deploy failure (record left at tested) or a commit mismatch write back?
-
 ### P-live-arm — Make live publishing in the reconcile cron opt-in
 
 - **Kind / status:** task · ready · size S
 - **Source:** proposed
-- **Writes:** .github/workflows/reconcile.yml, docs/LAUNCH-READINESS.md
-- **Done when:** reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md says so, and says that the owned-channel endpoint secrets alone arm HttpPublisher
-- **Verify:** `a unit test: makePublisher returns FilePublisher with HALYARD_LIVE_PUBLISH unset and no endpoint secret resolvable; the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR`
+- **Writes:** .github/workflows/reconcile.yml, src/halyard/publicity/select.ts, tests/publicity-select.test.ts, docs/LAUNCH-READINESS.md
+- **Done when:** An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md names the arm switch
+- **Verify:** `npm test -- publicity-select, with a case for a resolvable endpoint secret and the switch off, shown failing on the current code; the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR`
 - **Undo:** wide
 - **Open:** docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow. HALYARD_LIVE_FLAGS is hard-coded too: same treatment?
 
@@ -222,7 +207,7 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 
 - **Kind / status:** decision · ready
 - **Source:** docs/TEST-PLAN.md exit criteria; docs/LAUNCH-READINESS.md section 1
-- **Open:** Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so; Where do operations run: a private repository or directory, or here? The workflows discover apps/ in this checkout and commit state/ to this public repository
+- **Open:** Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so
 
 ### LRHOOK — Owner sets the approval webhook and receives a test notification
 
@@ -234,9 +219,11 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 
 ### G-pub — Owner go-ahead to add the owned-channel publish secrets
 
-- **Kind / status:** gate · ready
+- **Kind / status:** gate · blocked
 - **Source:** docs/LAUNCH-READINESS.md section 1 (owned publish); src/halyard/publicity/select.ts
-- **Open:** Add BLOG_PUBLISH_URL and EMAIL_SEND_URL? Once they resolve, the 20-minute reconcile cron auto-publishes owned channels on the next live transition, with or without HALYARD_LIVE_PUBLISH; Should the channel secrets alone arm auto-publish (select.ts:36-42)? The cron commits state/ to this public repo.
+- **Depends on:**
+  - P-live-arm (hard): the 2026-12-05 ruling requires an explicit arm switch before the secrets can be added safely
+- **Open:** Ready for the owner's go: add BLOG_PUBLISH_URL and EMAIL_SEND_URL where operations run, once P-live-arm has made the arm switch explicit
 
 ### LRWIRE — Owner provides secrets and app config for the first surface
 
@@ -266,7 +253,7 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 - **Source:** docs/TEST-PLAN.md exit criteria
 - **Depends on:**
   - TPR3 (soft): ladder order: integrations proven before a rehearsal
-- **Open:** Flip off to rolled_back, then back on to live#2, with no second announcement. Against the real provider or the file flag client?
+- **Open:** Flip off to rolled_back, then back on to live#2, with no second announcement: first against the file flag client (no outward effect), then again on the real provider at launch
 
 ### LRSHIP — Owner ships the first release dark and links it to a launch
 
@@ -287,7 +274,7 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
   - TPR3 (hard): exit criterion: every used integration smoked and preflight exits 0
   - TPRB (hard): exit criterion: rollback rehearsed at least once
   - TPCI (soft): preferred: the web suite gates in CI before a launch
-- **Open:** Does the per-launch go/no-go pass, and do you approve flipping the flag?
+- **Open:** Does the per-launch go/no-go pass? Ready for the owner's go: flip the production flag once it does
 
 ### TPR4 — Staged real launch on the lowest-stakes surface
 
@@ -318,6 +305,7 @@ Fed back from finished work; the next split must respect these.
 - **README.md Limits: the web console reads apps/ only** covered by R19
 - **design.md illustrative commands (PR #18 note); stale web-auth wording in docs/state.md and docs/CODEBASE-DIGEST.md; old test counts in docs** doc drift, left to a status audit
 - **Passing AUDIENCE_INGEST_* into the workflows (issue #11)** depends on where operations run, asked on LRAPP
+- **RL2: keep a dead release record written in CI (README.md Limits)** ruled 2026-12-05, proposed-applied: keep the documented limit; revisit where operations run privately (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md)
 
 ## Validation
 

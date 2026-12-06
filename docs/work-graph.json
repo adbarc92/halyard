@@ -54,6 +54,10 @@
     {
       "item": "Passing AUDIENCE_INGEST_* into the workflows (issue #11)",
       "why": "depends on where operations run, asked on LRAPP"
+    },
+    {
+      "item": "RL2: keep a dead release record written in CI (README.md Limits)",
+      "why": "ruled 2026-12-05, proposed-applied: keep the documented limit; revisit where operations run privately (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md)"
     }
   ],
   "nodes": [
@@ -82,7 +86,8 @@
         "The issue lists 10 row fields but a real row has 15 (adds last_transition, age_hours, review_status, flag_state, stuck). This node pins all 15: confirm",
         "Does the queue proposal shape need the same test? The issue asks for it only if it is consumed the same way",
         "tests/status.test.ts already pins the row's key set (PR #18): reuse or replace it"
-      ]
+      ],
+      "note": "Build now: proposed-applied 2026-12-05 under the owner's OK of the delegate rule (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md)"
     },
     {
       "id": "G11",
@@ -101,7 +106,8 @@
       "status": "todo",
       "open": [
         "The publisher body and bearer token follow the receiving service's contract; it is not built or verified from this repository"
-      ]
+      ],
+      "note": "No halyard question: settled by the receiving service's own rulings (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md). Stays todo until that work merges"
     },
     {
       "id": "I11",
@@ -187,10 +193,10 @@
       "undo": "wide",
       "size": "M",
       "open": [
-        "Should the console honour apps_dir? The review also allows only saying in CHANGELOG that it does not; this node assumes it honours it",
         "PR #19 item 4: should a relative apps_dir resolve against the config file instead of the working directory?",
         "Item 5 (reconcile --app-config with no value) was rated low"
-      ]
+      ],
+      "note": "The console honours apps_dir: proposed-applied 2026-12-05 (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md)"
     },
     {
       "id": "P-state-commit",
@@ -212,41 +218,6 @@
       ]
     },
     {
-      "id": "RL2",
-      "title": "Keep a dead release record written in CI",
-      "kind": "task",
-      "source": "README.md Limits: dead is final only where the record survives",
-      "status": "todo",
-      "deps": [
-        {
-          "on": "P-state-commit",
-          "hard": true,
-          "why": "both change how the record is committed, and the commit script must handle new paths first"
-        },
-        {
-          "on": "R19",
-          "hard": false,
-          "why": "both edit README.md and CHANGELOG.md"
-        }
-      ],
-      "writes": [
-        ".github/workflows/release.yml",
-        "scripts/commit-state.sh",
-        "tests/release-workflow.test.ts",
-        "README.md",
-        "CHANGELOG.md"
-      ],
-      "done_when": "When release run fails a gate in release.yml, the dead record is committed back and the workflow still ends red; the workflow loads state/ from origin/main before release run, so re-running the same tag refuses; the README limit is removed",
-      "verify": "a test on the workflow steps; fresh-context review of the PR; owner smoke: a planted failing gate on a scratch tag leaves a dead record, and re-running the tag refuses",
-      "undo": "wide",
-      "size": "S",
-      "open": [
-        "The README states this as a limit; no issue asks to change it. Fix it or keep it?",
-        "In this public repository the committed record lands in state/: is that wanted?",
-        "What should a deploy failure (record left at tested) or a commit mismatch write back?"
-      ]
-    },
-    {
       "id": "P-live-arm",
       "title": "Make live publishing in the reconcile cron opt-in",
       "kind": "task",
@@ -255,15 +226,18 @@
       "deps": [],
       "writes": [
         ".github/workflows/reconcile.yml",
+        "src/halyard/publicity/select.ts",
+        "tests/publicity-select.test.ts",
         "docs/LAUNCH-READINESS.md"
       ],
-      "done_when": "reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md says so, and says that the owned-channel endpoint secrets alone arm HttpPublisher",
-      "verify": "a unit test: makePublisher returns FilePublisher with HALYARD_LIVE_PUBLISH unset and no endpoint secret resolvable; the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR",
+      "done_when": "An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md names the arm switch",
+      "verify": "npm test -- publicity-select, with a case for a resolvable endpoint secret and the switch off, shown failing on the current code; the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR",
       "undo": "wide",
       "size": "S",
       "open": [
         "docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow. HALYARD_LIVE_FLAGS is hard-coded too: same treatment?"
-      ]
+      ],
+      "note": "Scope widened 2026-12-05 by the ruling that owned channels auto-publish only behind an explicit arm switch (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Turning the switch on is the owner's go"
     },
     {
       "id": "TPCI",
@@ -347,9 +321,9 @@
       "status": "todo",
       "deps": [],
       "open": [
-        "Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so",
-        "Where do operations run: a private repository or directory, or here? The workflows discover apps/ in this checkout and commit state/ to this public repository"
-      ]
+        "Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so"
+      ],
+      "note": "Decided 2026-12-05: operations for the first launch run from a private operations directory, not this public repository (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Which app, surface and integrations is still open"
     },
     {
       "id": "LRHOOK",
@@ -374,10 +348,16 @@
       "kind": "gate",
       "source": "docs/LAUNCH-READINESS.md section 1 (owned publish); src/halyard/publicity/select.ts",
       "status": "todo",
-      "note": "Stays with the owner after the 2026-12-05 build ruling: adding these secrets is a switch-on, which that ruling leaves to the owner (docs/decisions/0001-audience-publisher-build-may-start.md)",
+      "note": "Decided 2026-12-05: owned channels auto-publish only behind an explicit arm switch, so the secrets alone must not arm HttpPublisher (docs/decisions/0002-first-launch-private-ops-armed-publishing.md; the change is P-live-arm). Adding the secrets stays the owner's (docs/decisions/0001-audience-publisher-build-may-start.md)",
       "open": [
-        "Add BLOG_PUBLISH_URL and EMAIL_SEND_URL? Once they resolve, the 20-minute reconcile cron auto-publishes owned channels on the next live transition, with or without HALYARD_LIVE_PUBLISH",
-        "Should the channel secrets alone arm auto-publish (select.ts:36-42)? The cron commits state/ to this public repo."
+        "Ready for the owner's go: add BLOG_PUBLISH_URL and EMAIL_SEND_URL where operations run, once P-live-arm has made the arm switch explicit"
+      ],
+      "deps": [
+        {
+          "on": "P-live-arm",
+          "hard": true,
+          "why": "the 2026-12-05 ruling requires an explicit arm switch before the secrets can be added safely"
+        }
       ]
     },
     {
@@ -458,8 +438,9 @@
         }
       ],
       "open": [
-        "Flip off to rolled_back, then back on to live#2, with no second announcement. Against the real provider or the file flag client?"
-      ]
+        "Flip off to rolled_back, then back on to live#2, with no second announcement: first against the file flag client (no outward effect), then again on the real provider at launch"
+      ],
+      "note": "File flag client first: proposed-applied 2026-12-05 (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md)"
     },
     {
       "id": "LRSHIP",
@@ -517,8 +498,9 @@
         }
       ],
       "open": [
-        "Does the per-launch go/no-go pass, and do you approve flipping the flag?"
-      ]
+        "Does the per-launch go/no-go pass? Ready for the owner's go: flip the production flag once it does"
+      ],
+      "note": "Decided 2026-12-05: the production flag is flipped once the per-launch go/no-go passes (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Approval is recorded; the flip itself is the owner's go"
     },
     {
       "id": "TPR4",
