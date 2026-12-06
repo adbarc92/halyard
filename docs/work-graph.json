@@ -225,19 +225,55 @@
       "status": "todo",
       "deps": [],
       "writes": [
-        ".github/workflows/reconcile.yml",
         "src/halyard/publicity/select.ts",
         "tests/publicity-select.test.ts",
         "docs/LAUNCH-READINESS.md"
       ],
-      "done_when": "An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md names the arm switch",
-      "verify": "npm test -- publicity-select, with a case for a resolvable endpoint secret and the switch off, shown failing on the current code; the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR",
+      "done_when": "An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); docs/LAUNCH-READINESS.md names the arm switch",
+      "verify": "npm test -- publicity-select, with a case for a resolvable endpoint secret and the switch off, shown failing on the current code; fresh-context review of the PR",
       "undo": "wide",
       "size": "S",
       "open": [
         "docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow. HALYARD_LIVE_FLAGS is hard-coded too: same treatment?"
       ],
-      "note": "Scope widened 2026-12-05 by the ruling that owned channels auto-publish only behind an explicit arm switch (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Turning the switch on is the owner's go"
+      "note": "Scope widened 2026-12-05 by the ruling that owned channels auto-publish only behind an explicit arm switch (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Turning the switch on is the owner's go. The reconcile.yml half (HALYARD_LIVE_PUBLISH, HALYARD_LIVE_FLAGS) is split out to P-live-flag behind owner gate G-live29 (2026-12-05 overnight hygiene lane)"
+    },
+    {
+      "id": "G-live29",
+      "title": "Owner ruling: HALYARD_LIVE_PUBLISH in the reconcile cron (rulings shortlist #29)",
+      "kind": "gate",
+      "source": "NEXUS rulings shortlist #29; .github/workflows/reconcile.yml",
+      "status": "todo",
+      "note": "Added 2026-12-05 by the overnight hygiene lane. Decision 0002 reads the owner's blanket \"Go with your recommendations\" as covering this; the overnight brief lists #29 as still pending Alex, so the workflow change waits for his explicit go. Close this gate when Alex rules on #29 directly",
+      "open": [
+        "Ready for the owner's go: may an agent change HALYARD_LIVE_PUBLISH (and HALYARD_LIVE_FLAGS) in reconcile.yml from hard-coded on to a repository variable that is off by default?"
+      ],
+      "deps": []
+    },
+    {
+      "id": "P-live-flag",
+      "title": "Make HALYARD_LIVE_PUBLISH in the reconcile cron opt-in",
+      "kind": "task",
+      "source": "proposed",
+      "status": "todo",
+      "deps": [
+        {
+          "on": "G-live29",
+          "hard": true,
+          "why": "HALYARD_LIVE_PUBLISH on main awaits the owner's ruling (shortlist #29)"
+        }
+      ],
+      "writes": [
+        ".github/workflows/reconcile.yml"
+      ],
+      "done_when": "reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment",
+      "verify": "the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR",
+      "undo": "wide",
+      "size": "S",
+      "open": [
+        "docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow"
+      ],
+      "note": "Split from P-live-arm 2026-12-05 (decision 0002, item 2)"
     },
     {
       "id": "TPCI",
@@ -380,12 +416,17 @@
         {
           "on": "P-live-arm",
           "hard": true,
-          "why": "the publish secrets must not land while the cron hard-codes live publishing on"
+          "why": "the publish secrets must not arm HttpPublisher by themselves"
         },
         {
           "on": "G-pub",
           "hard": true,
           "why": "the channel secrets arm auto-publish by themselves (select.ts:36-42)"
+        },
+        {
+          "on": "P-live-flag",
+          "hard": true,
+          "why": "the publish secrets must not land while the cron hard-codes live publishing on"
         }
       ],
       "open": [

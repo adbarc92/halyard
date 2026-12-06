@@ -8,11 +8,12 @@
 |---|---|---|---|---|
 | **I9** | Put the status row under a contract | A contract file with a sample covers one status row with every key a real row has; adding, removing or renaming a field fails a test that pins the contract's SHA-256 and the exact key set; a script prints that hash, identical on a Windows checkout and in CI (line endings normalised) | wide | tests/contracts/, tests/status-contract.test.ts, scripts/contract-hash.ts, package.json, README.md, CHANGELOG.md, tests/status.test.ts |
 | **P-state-commit** | Commit new state subfolders from workflows | On a temporary repository, commit-state.sh commits a file in a state/ subfolder that is not yet tracked (it lists files, not the new directory) | wide | scripts/commit-state.sh, tests/commit-state.test.ts |
-| **P-live-arm** | Make live publishing in the reconcile cron opt-in | An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md names the arm switch | wide | .github/workflows/reconcile.yml, src/halyard/publicity/select.ts, tests/publicity-select.test.ts, docs/LAUNCH-READINESS.md |
+| **P-live-arm** | Make live publishing in the reconcile cron opt-in | An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); docs/LAUNCH-READINESS.md names the arm switch | wide | src/halyard/publicity/select.ts, tests/publicity-select.test.ts, docs/LAUNCH-READINESS.md |
 | **TPCI** | Run the web console suite in CI | ci.yml runs npm run web:test on pull requests and pushes to main, and a failing web test turns the run red | wide | .github/workflows/ci.yml |
 
 ## Owner queue
 
+- **G-live29** (gate) Owner ruling: HALYARD_LIVE_PUBLISH in the reconcile cron (rulings shortlist #29) — Ready for the owner's go: may an agent change HALYARD_LIVE_PUBLISH (and HALYARD_LIVE_FLAGS) in reconcile.yml from hard-coded on to a repository variable that is off by default?
 - **LRAPP** (decision) Choose the first launch: app, surface and integrations — Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so
 
 **Waiting on outside events:**
@@ -22,8 +23,8 @@
 
 Earliest start along hard deps. Nodes in one wave may run in parallel unless listed under conflicts.
 
-- Wave 1: I9, EXT-aud, I11, R19, P-state-commit, P-live-arm, TPCI, TPR2, TPAUTH, LRAPP, LRHOOK, TPRB
-- Wave 2: G-pub
+- Wave 1: I9, EXT-aud, I11, R19, P-state-commit, P-live-arm, G-live29, TPCI, TPR2, TPAUTH, LRAPP, LRHOOK, TPRB
+- Wave 2: P-live-flag, G-pub
 - Wave 3: LRWIRE
 - Wave 4: TPR3
 - Wave 5: LRSHIP
@@ -48,6 +49,8 @@ flowchart LR
   R19["R19: Close the apps_dir review follow-ups"]:::blocked
   P_state_commit["P-state-commit: Commit new state subfolders from workflows"]:::ready
   P_live_arm["P-live-arm: Make live publishing in the reconcile cron opt-in"]:::ready
+  G_live29{{"G-live29: Owner ruling: HALYARD_LIVE_PUBLISH in the reconcile cron (rulings shortlist #35;29)"}}:::ready
+  P_live_flag["P-live-flag: Make HALYARD_LIVE_PUBLISH in the reconcile cron opt-in"]:::blocked
   TPCI["TPCI: Run the web console suite in CI"]:::ready
   TPR2["TPR2: Offline gates and dry runs green on current main"]:::blocked
   TPAUTH{{"TPAUTH: Owner runs the manual web console auth checks"}}:::blocked
@@ -67,6 +70,7 @@ flowchart LR
   EXT_aud -.-> I11
   I11 -.-> R19
   TPCI -.-> R19
+  G_live29 --> P_live_flag
   I9 -.-> TPR2
   TPCI -.-> TPR2
   P_state_commit -.-> TPR2
@@ -78,6 +82,7 @@ flowchart LR
   LRHOOK -.-> LRWIRE
   P_live_arm --> LRWIRE
   G_pub --> LRWIRE
+  P_live_flag --> LRWIRE
   LRWIRE --> TPR3
   LRHOOK --> TPR3
   P_state_commit --> TPR3
@@ -164,11 +169,29 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 
 - **Kind / status:** task · ready · size S
 - **Source:** proposed
-- **Writes:** .github/workflows/reconcile.yml, src/halyard/publicity/select.ts, tests/publicity-select.test.ts, docs/LAUNCH-READINESS.md
-- **Done when:** An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment; docs/LAUNCH-READINESS.md names the arm switch
-- **Verify:** `npm test -- publicity-select, with a case for a resolvable endpoint secret and the switch off, shown failing on the current code; the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR`
+- **Writes:** src/halyard/publicity/select.ts, tests/publicity-select.test.ts, docs/LAUNCH-READINESS.md
+- **Done when:** An explicit arm switch, off by default, is required before HttpPublisher is selected: makePublisher returns FilePublisher when an owned-channel endpoint secret resolves but the switch is off (today the secret alone arms it, select.ts:36-42); docs/LAUNCH-READINESS.md names the arm switch
+- **Verify:** `npm test -- publicity-select, with a case for a resolvable endpoint secret and the switch off, shown failing on the current code; fresh-context review of the PR`
 - **Undo:** wide
 - **Open:** docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow. HALYARD_LIVE_FLAGS is hard-coded too: same treatment?
+
+### G-live29 — Owner ruling: HALYARD_LIVE_PUBLISH in the reconcile cron (rulings shortlist #29)
+
+- **Kind / status:** gate · ready
+- **Source:** NEXUS rulings shortlist #29; .github/workflows/reconcile.yml
+- **Open:** Ready for the owner's go: may an agent change HALYARD_LIVE_PUBLISH (and HALYARD_LIVE_FLAGS) in reconcile.yml from hard-coded on to a repository variable that is off by default?
+
+### P-live-flag — Make HALYARD_LIVE_PUBLISH in the reconcile cron opt-in
+
+- **Kind / status:** task · blocked · size S
+- **Source:** proposed
+- **Depends on:**
+  - G-live29 (hard): HALYARD_LIVE_PUBLISH on main awaits the owner's ruling (shortlist #29)
+- **Writes:** .github/workflows/reconcile.yml
+- **Done when:** reconcile.yml sets HALYARD_LIVE_PUBLISH from a repository variable that is off by default (today it is hard-coded to 1), and HALYARD_LIVE_FLAGS gets the same treatment
+- **Verify:** `the env block in a dispatched reconcile run's log shows HALYARD_LIVE_PUBLISH empty; fresh-context review of the PR`
+- **Undo:** wide
+- **Open:** docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow
 
 ### TPCI — Run the web console suite in CI
 
@@ -232,8 +255,9 @@ Solid arrow = hard dep (blocks). Dashed = soft dep (preferred order). Hexagon = 
 - **Depends on:**
   - LRAPP (hard): the secrets and app config depend on which app, surface and integrations are chosen
   - LRHOOK (soft): the readiness doc puts the webhook first
-  - P-live-arm (hard): the publish secrets must not land while the cron hard-codes live publishing on
+  - P-live-arm (hard): the publish secrets must not arm HttpPublisher by themselves
   - G-pub (hard): the channel secrets arm auto-publish by themselves (select.ts:36-42)
+  - P-live-flag (hard): the publish secrets must not land while the cron hard-codes live publishing on
 - **Open:** Provide the secrets and app config for the chosen surface, keeping both out of this repository
 
 ### TPR3 — Live smoke per integration and live preflight
@@ -311,3 +335,4 @@ Fed back from finished work; the next split must respect these.
 
 - warn proposed P-state-commit: not on the roadmap yet: propose adding it to the owner
 - warn proposed P-live-arm: not on the roadmap yet: propose adding it to the owner
+- warn proposed P-live-flag: not on the roadmap yet: propose adding it to the owner
