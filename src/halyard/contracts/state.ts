@@ -6,6 +6,9 @@ import { z } from "zod";
  *
  *   tagged → built → tested → uploaded → in_review → shipped_dark → live → rolled_back
  *                       └─ fail ─► dead          └─ reject ─► rejected
+ *
+ *   shipped_dark (or a no-review `uploaded`) → staged → live   (auto-release policy only)
+ *   staged → rolled_back                                        (a failed health gate)
  */
 export const RELEASE_STATES = [
   "tagged",
@@ -16,6 +19,7 @@ export const RELEASE_STATES = [
   "in_review",
   "rejected", // store rejected; enters triage loop
   "shipped_dark", // build LIVE, flag OFF — a real resting state, not transient
+  "staged", // auto-release: the dark build is in a staged rollout behind health gates; flag still OFF
   "live", // flag flipped ON — the launch moment; publicity fires here
   "rolled_back", // flag flipped OFF after live
 ] as const;

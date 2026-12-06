@@ -10,13 +10,28 @@ import { FileNotifier, WebhookNotifier } from "./notify.js";
 import type { Notifier } from "./notify.js";
 
 /**
+ * The explicit arm switch for owned-channel auto-publishing (decision 0002; rulings shortlist #29:
+ * "require an explicit arm switch before any owned channel"). Publishing is armed only when this
+ * env var is exactly "1". Neither `HALYARD_LIVE_PUBLISH` nor a resolvable endpoint secret
+ * (`BLOG_PUBLISH_URL`, `EMAIL_SEND_URL`) arms it on its own, so pasting a secret never silently
+ * starts the reconcile cron publishing. Setting it is the owner's switch-on; nothing in this
+ * repository sets it.
+ */
+export const PUBLISH_ARM_ENV = "HALYARD_PUBLISH_ARMED";
+
+export function isPublishArmed(): boolean {
+  return process.env[PUBLISH_ARM_ENV] === "1";
+}
+
+/**
  * Select the publicity publisher from org config — single source of truth shared by the
  * CLI reconcile and future web consumers (do not fork this):
  *
- *   - `HttpPublisher` when `HALYARD_LIVE_PUBLISH` is set (back-compat env override), OR
- *     when at least one enabled channel declares `publish.type === "http"` with a resolvable
- *     `endpoint_ref` token;
- *   - `FilePublisher` otherwise (offline / credential-free default).
+ *   - `HttpPublisher` only when publishing is ARMED (`HALYARD_PUBLISH_ARMED=1`) AND either
+ *     `HALYARD_LIVE_PUBLISH` is set (back-compat env override) or at least one channel declares
+ *     `publish.type === "http"` with a resolvable `endpoint_ref` token;
+ *   - `FilePublisher` otherwise (offline / credential-free default), including whenever the arm
+ *     switch is off, however many secrets resolve.
  *
  * A channel with an un-resolvable endpoint token simply falls through — callers stay
  * online-optional and never crash on an absent credential (invariant #4: token resolved at
@@ -31,17 +46,16 @@ export function makePublisher(
   stateDir: string,
   now: () => string,
 ): Publisher {
-  // Back-compat env override: HALYARD_LIVE_PUBLISH forces the live publisher regardless of
-  // what channels are configured (matches the legacy behaviour in cli.ts).
-  if (process.env.HALYARD_LIVE_PUBLISH) return new HttpPublisher();
+  const wantsLive =
+    Boolean(process.env.HALYARD_LIVE_PUBLISH) ||
+    Object.values(org.channels).some(
+      (channel) => channel.publish.type === "http" && Boolean(tryResolveSecret(channel.publish.endpoint_ref)),
+    );
 
-  // Config-driven path: return HttpPublisher iff some channel has a resolvable http endpoint.
-  for (const channel of Object.values(org.channels)) {
-    if (channel.publish.type === "http" && tryResolveSecret(channel.publish.endpoint_ref)) {
-      return new HttpPublisher();
-    }
-  }
-
+  if (!wantsLive) return new FilePublisher(stateDir, now);
+  if (isPublishArmed()) return new HttpPublisher();
+  // Say why nothing goes out, without naming any secret value.
+  console.error(`[publicity] owned-channel publishing is not armed (${PUBLISH_ARM_ENV} is not "1"); writing local records only`);
   return new FilePublisher(stateDir, now);
 }
 

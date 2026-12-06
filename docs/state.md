@@ -18,6 +18,7 @@ What survives between sessions. Read at the start of a session, append at the en
 - 2026-12-05: issue #11's AudiencePublisher may be built now, gated by the merge rule; the real ingest token and the owned-channel publish secrets (`BLOG_PUBLISH_URL`, `EMAIL_SEND_URL`) stay the owner's: [decision 0001](decisions/0001-audience-publisher-build-may-start.md). Work graph node G11 is done; G-pub stays an owner gate.
 - 2026-12-05: the first launch runs operations from a private directory, not this repository; owned channels auto-publish only behind an explicit arm switch (to build in P-live-arm); the flag flips once the per-launch go/no-go passes. Adding the publish secrets, arming and flipping each wait for the owner's go: [decision 0002](decisions/0002-first-launch-private-ops-armed-publishing.md).
 - 2026-12-05, proposed-applied under the owner's OK of the delegate rule: build #9 now; the console honours `apps_dir`; rehearse rollback on the file flag client first; keep the dead-record limit: [decision 0003](decisions/0003-delegated-rulings-applied-2026-12-05.md).
+- 2026-12-06: after each app's first launch, done by hand, its later releases may go out automatically (staged rollout, health gates, automatic rollback, a notice per step); off by default and built on `feat/m-release`, awaiting the owner's merge, together with the publish arm switch `HALYARD_PUBLISH_ARMED`: [decision 0004](decisions/0004-auto-release-after-first-launch.md), [decision 0002](decisions/0002-first-launch-private-ops-armed-publishing.md).
 
 ## Dead ends
 

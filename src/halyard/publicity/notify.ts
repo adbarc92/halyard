@@ -15,6 +15,10 @@ export interface Notifier {
 }
 
 export function notificationText(proposal: Proposal): string {
+  // An auto-release step forward is a notice, not a request: there is nothing to approve.
+  if (proposal.kind === "auto_release" && proposal.status !== "open") {
+    return `🔔 [${proposal.kind}] ${proposal.title}\n${proposal.body}`;
+  }
   const action = proposal.kind === "social_post"
     ? `Review & post to ${proposal.channel}`
     : "Review";

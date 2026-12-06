@@ -11,7 +11,7 @@
  *
  * Fully offline: a scratch org config, state dir and app (web deploy to `local_dir`), all under
  * one temp folder that is removed afterwards. Before doing anything it refuses to run if any
- * live-mode variable is set (HALYARD_LIVE_*, BLOG_PUBLISH_URL, EMAIL_SEND_URL,
+ * live-mode variable is set (HALYARD_LIVE_*, HALYARD_PUBLISH_ARMED, BLOG_PUBLISH_URL, EMAIL_SEND_URL,
  * HALYARD_APPROVAL_WEBHOOK, ANTHROPIC_API_KEY), so it can never publish, notify or draft live.
  *
  * Every check on a command's output first asserts the output is non-empty (an exit 0 with no
@@ -33,7 +33,13 @@ export const LAP_WORK_ITEM = "smoke-org/smoke-repo#4242";
 export const LAP_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 /** Exact names of the variables that arm a live mode; HALYARD_LIVE_* is matched by prefix. */
-const LIVE_VARS = ["BLOG_PUBLISH_URL", "EMAIL_SEND_URL", "HALYARD_APPROVAL_WEBHOOK", "ANTHROPIC_API_KEY"] as const;
+const LIVE_VARS = [
+  "BLOG_PUBLISH_URL",
+  "EMAIL_SEND_URL",
+  "HALYARD_APPROVAL_WEBHOOK",
+  "ANTHROPIC_API_KEY",
+  "HALYARD_PUBLISH_ARMED",
+] as const;
 
 /** The live variables present in `env` (set at all, even empty — an empty one is still a mistake). */
 export function liveVarsSet(env: NodeJS.ProcessEnv): string[] {

@@ -42,6 +42,7 @@ stateDiagram-v2
     uploaded --> shipped_dark
     uploaded --> rejected
     uploaded --> live
+    uploaded --> staged
     uploaded --> dead
     in_review --> shipped_dark
     in_review --> rejected
@@ -50,7 +51,10 @@ stateDiagram-v2
     rejected --> shipped_dark
     rejected --> dead
     shipped_dark --> live
+    shipped_dark --> staged
     shipped_dark --> dead
+    staged --> live
+    staged --> rolled_back
     live --> rolled_back
     rolled_back --> live
     rolled_back --> dead
@@ -60,6 +64,10 @@ stateDiagram-v2
 - `shipped_dark` is a **real resting state** — the build is live but the flag is OFF; it can
   sit there for days.
 - `live` is reached by the **flag flip** (a human action), projected by the flag poll.
+- `staged` is entered only by the **auto-release policy** (off by default; see
+  [Auto-release](#auto-release-after-the-first-launch)): the dark build is in a staged rollout
+  behind health gates. It reaches `live` when the last stage passes, or `rolled_back` when a
+  gate fails.
 - `dead` is the only terminal state; any pre-`live` state can fail into it.
 - The machine tolerates **lossy polling** (a review poll may observe `uploaded → shipped_dark`
   or `uploaded → rejected` without the intermediate `in_review`) and **re-entry** (resubmit
@@ -215,6 +223,8 @@ halyard payments verify [--apps <slug,slug>] [--apps-dir <dir>]       # verify p
 halyard preflight [--apps <slug,slug>] [--apps-dir <dir>] [--probe off]  # production-readiness across every third-party integration
 halyard queue [--all]                              # the approval queue (open by default)
 halyard approve --proposal <id> [--text "final copy"]   # records approval; never auto-posts
+halyard first-launch record --app <slug> --release <id> --by <name>   # the owner did this app's first launch by hand
+halyard autorelease [--apps <slug,slug>] [--apps-dir <dir>] [--app-config <path>]   # one pass of the auto-release policy (off by default)
 ```
 
 - `app init` (alias `onboard`) scaffolds `apps/<slug>/app.yml` for the chosen surfaces — every
@@ -345,6 +355,42 @@ All three state-writing workflows commit only their own changed records to `main
 
 ---
 
+## Auto-release after the first launch
+
+Off by default. The owner launches each app the first time by hand; after that, later releases
+may go out on their own. Three things must all hold before anything moves:
+
+1. the app's `release_policy.auto_promote` is `true` (absent or `false` = off);
+2. the app has a first-launch record:
+   `halyard first-launch record --app <slug> --release <id> --by <name>`. It is refused unless
+   that release has been `live` and was not taken live by the policy, and it is never overwritten;
+3. the release was tagged after that record and has a flag.
+
+```yaml
+# apps/<slug>/app.yml
+release_policy:
+  auto_promote: false        # the per-app switch
+  stages: [10, 50, 100]      # percent per stage; strictly increasing, ends at 100
+  soak_minutes: 60           # each stage must run (healthy) this long before the next step
+  live_watch_minutes: 1440   # health is still watched this long after live
+  health:
+    crash_free_users_pct_min: 99.5
+    min_sessions: 100        # fewer sessions = unknown = hold
+```
+
+`halyard autorelease` runs one pass. A dark build (`shipped_dark`, or `uploaded` on a no-review
+surface) enters `staged` at the first stage; each healthy, soaked stage widens the rollout; the
+last one flips the flag ON (`live`). A failing gate rolls back: from `staged` the store rollout is
+halted and the flag left OFF; from `live` the flag is flipped OFF. An unknown reading holds. Each
+step is sent through the approval notifier (`HALYARD_APPROVAL_WEBHOOK`) as an `auto_release`
+notice; a rollback is left `open` in `halyard queue`. Turning the policy off freezes every rollout
+where it is. The gates are thresholds, never a model (invariant #4).
+
+Offline defaults: health is read from `state/health/<release_id>.json` (none = hold), and the
+store-side percent is only recorded (`state/rollouts/<release_id>.json`). Live store drivers and
+health sources are not built yet, and no workflow runs `autorelease`; scheduling it is the
+switch-on step.
+
 ## Secrets (resolved from env at runtime — never config)
 
 `SECRET:NAME` references resolve to the env var `NAME`. The workflows inject these from the
@@ -357,6 +403,8 @@ GitHub Actions secret store. Key ones:
 - Live flag provider: the base URL is per-app config (`apps/<slug>/app.yml` → `flags.api_url`);
   the token is the secret named by that app's `flags.api_key_ref` (e.g. `AURORA_FLAG_PROVIDER_KEY`)
 - Toggles: `HALYARD_LIVE_PUBLISH`, `HALYARD_LIVE_MERGE`, `HALYARD_LIVE_FLAGS`
+- Arm switch: `HALYARD_PUBLISH_ARMED=1`. Owned channels publish for real only when it is set to
+  exactly `1`; a resolvable endpoint secret or `HALYARD_LIVE_PUBLISH` alone writes local records only
 
 Where a toggle is unset, the relevant client degrades to a safe local default (git-backed
 flags, file notifier, template drafter, dry-run merge) so nothing silently misbehaves.

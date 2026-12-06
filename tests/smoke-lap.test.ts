@@ -107,6 +107,7 @@ describe("smoke lap refuses to run live", () => {
     "EMAIL_SEND_URL",
     "HALYARD_APPROVAL_WEBHOOK",
     "ANTHROPIC_API_KEY",
+    "HALYARD_PUBLISH_ARMED",
   ];
 
   it.each(live)("refuses when %s is set, naming it but not its value", (name) => {

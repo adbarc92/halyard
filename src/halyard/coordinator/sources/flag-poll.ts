@@ -3,6 +3,28 @@ import type { FlagClient } from "../../flags/types.js";
 import type { ReconcileSource } from "../reconcile.js";
 
 /**
+ * True when a release's build is out but dark: iOS (and production Android) rest at
+ * shipped_dark (post-review); web, desktop, and non-production Android have no store review gate
+ * so they rest at uploaded.
+ *
+ * Production-track Android is the exception: it goes through a Play review poll (the mirror of
+ * the iOS ASC poll) before shipped_dark, so it must NOT rest at uploaded — otherwise an early flag
+ * flip would shortcut it straight to live, bypassing review. play_track is absent on
+ * legacy/non-Android records, and `undefined !== "production"` correctly treats those as resting.
+ *
+ * Shared by the flag poll and the auto-release policy (do not fork this).
+ */
+export function isDarkAtRest(release: Pick<Release, "state" | "surface" | "external_refs">): boolean {
+  return (
+    release.state === "shipped_dark" ||
+    ((release.surface === "web" ||
+      release.surface === "desktop" ||
+      (release.surface === "android" && release.external_refs?.play_track !== "production")) &&
+      release.state === "uploaded")
+  );
+}
+
+/**
  * Flag poll (M4): the launch moment. The coordinator projects flag truth into state —
  * when a build that shipped dark has its flag flipped ON, the feature exists for users,
  * so the release goes `live` (publicity fires here at M5). Flipping the flag back OFF on
@@ -16,22 +38,11 @@ import type { ReconcileSource } from "../reconcile.js";
  * re-enabled feature won't re-fire the fan-out.
  */
 export function flagPollSource(client: FlagClient): ReconcileSource {
-  // States from which flag ON projects to `live`. iOS rests at shipped_dark (post-review);
-  // web, desktop, and non-production Android have no store review gate so they rest at
-  // uploaded; rolled_back is the post-rollback resting state.
-  //
-  // Production-track Android is the exception: it goes through a Play review poll (the
-  // mirror of the iOS ASC poll) before shipped_dark, so it must NOT rest at uploaded —
-  // otherwise an early flag flip would shortcut it straight to live, bypassing review.
-  // play_track is absent on legacy/non-Android records, and `undefined !== "production"`
-  // correctly treats those as resting.
+  // States from which flag ON projects to `live`: a dark build at rest (above); rolled_back, the
+  // post-rollback resting state; and `staged` (auto-release), which keeps the flag OFF — the flag
+  // is still truth there, so a human flip ON mid-rollout projects `live`.
   const isAtRest = (release: Pick<Release, "state" | "surface" | "external_refs">) =>
-    release.state === "shipped_dark" ||
-    release.state === "rolled_back" ||
-    ((release.surface === "web" ||
-      release.surface === "desktop" ||
-      (release.surface === "android" && release.external_refs?.play_track !== "production")) &&
-      release.state === "uploaded");
+    isDarkAtRest(release) || release.state === "staged" || release.state === "rolled_back";
 
   return {
     name: "flag-poll",

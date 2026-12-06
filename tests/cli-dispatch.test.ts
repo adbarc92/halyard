@@ -79,6 +79,8 @@ describe("CLI dispatch (exit-code contract)", () => {
       [["flip"], "flip"],
       [["app", "init"], "app init"],
       [["onboard"], "app init"],
+      [["first-launch", "record"], "first-launch record"],
+      [["autorelease"], "autorelease"],
     ];
     expect(new Set(invocations.map(([, command]) => command))).toEqual(new Set(Object.keys(COMMAND_FLAGS)));
     for (const [argv, command] of invocations) {

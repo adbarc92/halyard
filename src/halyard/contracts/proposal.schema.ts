@@ -18,6 +18,9 @@ export const PROPOSAL_KINDS = [
   "platform_deadline", // M7 maintenance
   "dependency_update", // M7 maintenance
   "coordinator_error", // a reconcile source is failing — alert that self-resolves on recovery
+  // auto-release (M-RELEASE): a notice of a transition the release policy made on its own. Written
+  // `resolved` (FYI, out of the open queue) for each step forward; `open` for a rollback.
+  "auto_release",
 ] as const;
 export const ProposalKindSchema = z.enum(PROPOSAL_KINDS);
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];

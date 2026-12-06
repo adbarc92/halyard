@@ -13,6 +13,7 @@ import { appendTransition, isCurrentState } from "./record-store.js";
  *      └──── dead ◄──── (any pre-live state can fail) ────┘
  *   uploaded → live           (web/desktop: promote-to-prod, no review — wired at M4)
  *   in_review → rejected → in_review   (the triage/resubmit loop — wired at M3)
+ *   shipped_dark | uploaded → staged → live | rolled_back   (auto-release policy, M-RELEASE)
  */
 export const LEGAL_TRANSITIONS: Record<ReleaseState, readonly ReleaseState[]> = {
   tagged: ["built", "dead"],
@@ -21,14 +22,19 @@ export const LEGAL_TRANSITIONS: Record<ReleaseState, readonly ReleaseState[]> = 
   // The review poll is lossy: between cron passes a build may jump from processing
   // straight to approved or rejected, so `uploaded` may reach `shipped_dark`/`rejected`
   // without us observing the intermediate `in_review` (invariant #1).
-  uploaded: ["in_review", "shipped_dark", "rejected", "live", "dead"],
+  // `staged`: a no-review surface (web/desktop/non-production Android) rests dark at `uploaded`,
+  // so the auto-release policy may start its staged rollout from here as well as from shipped_dark.
+  uploaded: ["in_review", "shipped_dark", "rejected", "live", "staged", "dead"],
   in_review: ["shipped_dark", "rejected", "dead"],
   // The same lossy poll applies to the resubmit path: between cron passes a rejected build
   // can be fixed, resubmitted, and re-approved by Apple, so the poll observes `approved`
   // (→ shipped_dark) without the intermediate `in_review`. Allow that jump or the release
   // strands at `rejected` forever (the edge mirrors `uploaded`'s lossy `→ shipped_dark`).
   rejected: ["in_review", "shipped_dark", "dead"],
-  shipped_dark: ["live", "dead"],
+  shipped_dark: ["live", "staged", "dead"],
+  // Auto-release only: the staged rollout reaches `live` when its last stage passes the health
+  // gate, or `rolled_back` when a gate fails (the store rollout is halted; the flag stays OFF).
+  staged: ["live", "rolled_back"],
   live: ["rolled_back"],
   // Re-flippable: flipping the flag back ON after a rollback returns the release to live
   // (recorded as `live#2` via the attempt-qualified dedup key).

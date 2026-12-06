@@ -10,4 +10,4 @@ export * from "./fanout.js";
 export * from "./trigger.js";
 export { readVoiceCanon } from "./voice-canon.js";
 export { readAnnounced, markAnnounced } from "./ledger.js";
-export { makePublisher, makeNotifier, makeDrafter } from "./select.js";
+export { makePublisher, makeNotifier, makeDrafter, PUBLISH_ARM_ENV, isPublishArmed } from "./select.js";

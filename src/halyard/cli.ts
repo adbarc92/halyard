@@ -59,6 +59,8 @@ import type { PaymentProvider, PaymentStatus } from "./payments/types.js";
 import { getEntitlement, enforceMultiApp } from "./licensing/index.js";
 import { runFullReconcile, triageAllApps } from "./orchestration/full-reconcile.js";
 import { runOnboard } from "./onboard/init.js";
+import { recordFirstLaunch } from "./coordinator/first-launch.js";
+import { FileHealthSource, RecordOnlyRolloutDriver, runAutoRelease } from "./coordinator/auto-release.js";
 
 /**
  * Minimal CLI (M1). The reusable workflow calls:
@@ -99,6 +101,8 @@ export const COMMAND_FLAGS = {
   "launch link": ["launch", "release", ...STATE_FLAGS],
   flip: ["flag", "state", "app", "app-config", ...STATE_FLAGS],
   "app init": ["name", "slug", "surfaces", "force", "apps-dir"],
+  "first-launch record": ["app", "release", "by", ...STATE_FLAGS],
+  autorelease: [...APPS_FLAGS, "app-config", ...STATE_FLAGS],
 } as const satisfies Record<string, readonly string[]>;
 
 /**
@@ -707,6 +711,79 @@ async function appInitCmd(argv: string[]): Promise<number> {
   return 0;
 }
 
+/**
+ * `halyard first-launch record --app <slug> --release <id> --by <name>` — the owner records that
+ * he launched the app by hand. Until this record exists, the auto-release policy moves nothing
+ * for the app. Refuses a release that was never live, or that the policy took live.
+ */
+async function firstLaunchCmd(argv: string[]): Promise<number> {
+  const flags = parseCommandFlags("first-launch record", argv);
+  if (!flags) return 2;
+  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  if (org.coordinator.backend !== "git") {
+    console.error("halyard first-launch: supported on the git backend only");
+    return 2;
+  }
+  const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
+  const backend = makeBackend(org, { stateDir });
+  const app = requireFlag(flags, "app");
+  const releaseId = requireFlag(flags, "release");
+  const by = requireFlag(flags, "by");
+  const { created, record } = recordFirstLaunch({
+    stateDir,
+    app,
+    release: await backend.records.read(releaseId),
+    by,
+    now: () => new Date().toISOString(),
+  });
+  if (!created) console.error(`first launch for ${app} was already recorded; left unchanged`);
+  console.log(JSON.stringify({ created, ...record }, null, 2));
+  return 0;
+}
+
+/**
+ * `halyard autorelease` — one pass of the auto-release policy (dark → staged → live, health
+ * gates, automatic rollback, a notification per step). Moves nothing for an app unless its
+ * `release_policy.auto_promote` is true AND it has a first-launch record. Offline defaults:
+ * health from `state/health/<release_id>.json` (none → hold) and no store driver.
+ */
+async function autoReleaseCmd(argv: string[]): Promise<number> {
+  const flags = parseCommandFlags("autorelease", argv);
+  if (!flags) return 2;
+  if (flags["app-config"] && (flags.apps || flags["apps-dir"])) {
+    console.error("halyard autorelease: --app-config names one app; it cannot be combined with --apps or --apps-dir");
+    return 2;
+  }
+  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  if (org.coordinator.backend !== "git") {
+    console.error("halyard autorelease: supported on the git backend only");
+    return 2;
+  }
+  const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
+  const backend = makeBackend(org, { stateDir });
+  const apps = flags["app-config"] ? [loadAppConfig(resolve(flags["app-config"]))] : loadApps(flags, org);
+  gateMultiApp(apps);
+  const now = () => new Date().toISOString();
+  const log = (m: string) => console.error(m);
+
+  const report = await runAutoRelease({
+    backend,
+    stateDir,
+    apps,
+    flagClient: makeFlagClient(apps, stateDir, now),
+    rollout: new RecordOnlyRolloutDriver(log),
+    health: new FileHealthSource(stateDir),
+    notifier: makeNotifier(org, stateDir, now),
+    now,
+    log,
+  });
+  console.log(JSON.stringify(report, null, 2));
+  for (const err of report.errors) {
+    console.error(`::warning::autorelease failed for ${err.release_id}: ${err.message}`);
+  }
+  return report.errors.length > 0 ? 1 : 0;
+}
+
 async function appCmd(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   if (sub === "init") return appInitCmd(rest);
@@ -760,6 +837,12 @@ export async function dispatch(args: string[]): Promise<number> {
   if (command === "app") {
     return appCmd(sub ? [sub, ...rest] : rest);
   }
+  if (command === "first-launch" && sub === "record") {
+    return firstLaunchCmd(rest);
+  }
+  if (command === "autorelease") {
+    return autoReleaseCmd(sub ? [sub, ...rest] : rest);
+  }
   if (command === "onboard") {
     // Alias for `app init` — the same scaffolder under a single verb.
     return appInitCmd(sub ? [sub, ...rest] : rest);
@@ -771,6 +854,8 @@ export async function dispatch(args: string[]): Promise<number> {
       "  halyard launch create --app <slug> --feature <f> --title <t> [--narrative <n>] [--tier launch] [--announce ...] [--work-item <owner/repo#N>]...\n" +
       "  halyard launch link --launch <id> --release <id>\n" +
       "  halyard flip --flag <key> --state on|off [--app <slug>]\n" +
+      "  halyard first-launch record --app <slug> --release <id> --by <name>\n" +
+      "  halyard autorelease [--apps <slug,slug>] [--apps-dir <dir>] [--app-config <path>]\n" +
       "  halyard maintenance [--apps <slug,slug>] [--apps-dir <dir>]\n" +
       "  halyard triage [--apps <slug,slug>] [--apps-dir <dir>]\n" +
       "  halyard status [--stuck] [--release <id>]\n" +
