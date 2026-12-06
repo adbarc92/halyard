@@ -54,7 +54,7 @@ stateDiagram-v2
     shipped_dark --> staged
     shipped_dark --> dead
     staged --> live
-    staged --> rolled_back
+    staged --> dead
     live --> rolled_back
     rolled_back --> live
     rolled_back --> dead
@@ -66,8 +66,8 @@ stateDiagram-v2
 - `live` is reached by the **flag flip** (a human action), projected by the flag poll.
 - `staged` is entered only by the **auto-release policy** (off by default; see
   [Auto-release](#auto-release-after-the-first-launch)): the dark build is in a staged rollout
-  behind health gates. It reaches `live` when the last stage passes, or `rolled_back` when a
-  gate fails.
+  behind health gates. It reaches `live` when the last stage passes, or `dead` when a gate
+  fails (a failed build that never went live cannot be re-flipped live).
 - `dead` is the only terminal state; any pre-`live` state can fail into it.
 - The machine tolerates **lossy polling** (a review poll may observe `uploaded → shipped_dark`
   or `uploaded → rejected` without the intermediate `in_review`) and **re-entry** (resubmit
@@ -364,7 +364,8 @@ may go out on their own. Three things must all hold before anything moves:
 2. the app has a first-launch record:
    `halyard first-launch record --app <slug> --release <id> --by <name>`. It is refused unless
    that release has been `live` and was not taken live by the policy, and it is never overwritten;
-3. the release was tagged after that record and has a flag.
+3. the release was tagged after that record and has a flag of its own (a launch flag shared
+   with another surface's release stays with the human flip).
 
 ```yaml
 # apps/<slug>/app.yml
@@ -381,7 +382,8 @@ release_policy:
 `halyard autorelease` runs one pass. A dark build (`shipped_dark`, or `uploaded` on a no-review
 surface) enters `staged` at the first stage; each healthy, soaked stage widens the rollout; the
 last one flips the flag ON (`live`). A failing gate rolls back: from `staged` the store rollout is
-halted and the flag left OFF; from `live` the flag is flipped OFF. An unknown reading holds. Each
+halted, the flag left OFF and the release marked `dead`; from `live` the flag is flipped OFF
+(`rolled_back`). An unknown reading holds. Each
 step is sent through the approval notifier (`HALYARD_APPROVAL_WEBHOOK`) as an `auto_release`
 notice; a rollback is left `open` in `halyard queue`. Turning the policy off freezes every rollout
 where it is. The gates are thresholds, never a model (invariant #4).

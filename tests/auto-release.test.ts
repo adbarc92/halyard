@@ -191,7 +191,7 @@ describe("auto-release: the second release walks to live unattended", () => {
 });
 
 describe("auto-release: a failing health gate rolls back", () => {
-  it("while staged: halts the store rollout, leaves the flag OFF, opens a notice", async () => {
+  it("while staged: halts the store rollout, leaves the flag OFF, marks the build dead, opens a notice", async () => {
     const apps = [appWithPolicy(POLICY)];
     await firstLaunchByHand();
     const second = tagRelease("1.1.0", "second");
@@ -204,8 +204,8 @@ describe("auto-release: a failing health gate rolls back", () => {
 
     expect(report.actions).toMatchObject([{ release_id: second, action: "rolled_back" }]);
     const rec = readRelease(stateDir, second)!;
-    expect(rec.state).toBe("rolled_back");
-    expect(rec.transitions.at(-1)).toMatchObject({ to: "rolled_back", by: "auto-release" });
+    expect(rec.state).toBe("dead"); // a failed build that never went live is not re-flippable
+    expect(rec.transitions.at(-1)).toMatchObject({ to: "dead", by: "auto-release" });
     expect(await flags.getState(`launch.${APP}.second`)).not.toBe("on"); // never flipped
     expect(driver.calls).toEqual([`${second}:10`, `${second}:halt`]);
     const notice = notifier.sent.at(-1)!;
@@ -217,7 +217,11 @@ describe("auto-release: a failing health gate rolls back", () => {
     advance(120);
     await reconcileOnce();
     await autoRelease(apps);
-    expect(readRelease(stateDir, second)!.state).toBe("rolled_back");
+    expect(readRelease(stateDir, second)!.state).toBe("dead");
+    // Even a human flip ON cannot take it live now.
+    await flags.setState(`launch.${APP}.second`, true);
+    await reconcileOnce();
+    expect(readRelease(stateDir, second)!.state).toBe("dead");
   });
 
   it("while live (inside the watch window): flips the flag OFF and rolls back", async () => {
@@ -333,6 +337,89 @@ describe("first-launch record", () => {
     const again = recordFirstLaunch({ stateDir, app: APP, release: null, by: "someone-else", now });
     expect(again.created).toBe(false);
     expect(again.record).toMatchObject({ release_id: first, recorded_by: "owner" });
+  });
+});
+
+describe("auto-release: edge cases from review", () => {
+  it("leaves a release alone when its flag is shared with another release (multi-surface launch)", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    const second = tagRelease("1.1.0", "second");
+    // A sibling surface bound to the same launch flag.
+    let sib = newRelease({ releaseId: `rel_${APP}_web_1.1.0`, app: APP, surface: "web", version: "1.1.0" });
+    sib = { ...sib, flag: `launch.${APP}.second` };
+    for (const to of ["tagged", "built", "tested", "uploaded"] as const) sib = appendTransition(sib, to, "ci", now);
+    writeRelease(stateDir, sib);
+
+    await reconcileOnce();
+    const report = await autoRelease(apps);
+    const reason = "flag shared with another release; launch it by hand";
+    expect(report.skipped).toContainEqual({ release_id: second, reason });
+    expect(report.skipped).toContainEqual({ release_id: sib.release_id, reason });
+    expect(readRelease(stateDir, second)!.state).toBe("shipped_dark");
+    expect(driver.calls).toEqual([]);
+  });
+
+  it("skips a dark release whose flag is already ON (the flag poll takes it live)", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    const second = tagRelease("1.1.0", "second");
+    await reconcileOnce(); // → shipped_dark
+    await flags.setState(`launch.${APP}.second`, true);
+    const report = await autoRelease(apps);
+    expect(report.skipped).toContainEqual({ release_id: second, reason: "flag already ON; the flag poll takes it live" });
+    expect(driver.calls).toEqual([]);
+  });
+
+  it("does not stage a production-track Android build still awaiting Play review", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    let r = newRelease({ releaseId: `rel_${APP}_android_1.1.0`, app: APP, surface: "android", version: "1.1.0" });
+    r = { ...r, flag: `launch.${APP}.droid`, external_refs: { play_track: "production" } };
+    for (const to of ["tagged", "built", "tested", "uploaded"] as const) r = appendTransition(r, to, "ci", now);
+    writeRelease(stateDir, r);
+    await autoRelease(apps);
+    expect(readRelease(stateDir, r.release_id)!.state).toBe("uploaded");
+    expect(driver.calls).toEqual([]);
+  });
+
+  it("recovers a release left staged without a rollout record instead of stranding it", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    const second = tagRelease("1.1.0", "second");
+    await reconcileOnce();
+    await autoRelease(apps); // → staged
+    rmSync(join(stateDir, "rollouts"), { recursive: true, force: true }); // simulate a lost write
+    const report = await autoRelease(apps);
+    expect(report.actions).toMatchObject([{ release_id: second, action: "hold" }]);
+    expect(readRollout(stateDir, second)).toMatchObject({ status: "active", stage_index: 0 });
+    for (let i = 0; i < 6; i++) {
+      advance(61);
+      await reconcileOnce();
+      await autoRelease(apps);
+    }
+    expect(readRelease(stateDir, second)!.state).toBe("live");
+  });
+
+  it("tolerates the flag poll projecting live between the flip and the policy's own write", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    const second = tagRelease("1.1.0", "second");
+    await reconcileOnce();
+    // Interleave a reconcile right after every flag write, as a concurrent cron run would.
+    const realSet = flags.setState.bind(flags);
+    flags.setState = async (key: string, on: boolean) => {
+      await realSet(key, on);
+      await reconcile({ backend, sources: [flagPollSource(flags)], now });
+    };
+    const reports = [];
+    for (let i = 0; i < 4; i++) {
+      reports.push(await autoRelease(apps));
+      advance(61);
+    }
+    expect(reports.flatMap((r) => r.errors)).toEqual([]);
+    expect(readRelease(stateDir, second)!.state).toBe("live");
+    expect(notifier.sent.at(-1)!.title).toBe(`${second} is live`);
   });
 });
 

@@ -22,7 +22,7 @@ import { applyTransition } from "./state-machine.js";
  * Three things must all hold before this moves anything:
  *   1. the app's `release_policy.auto_promote` is true (default false);
  *   2. the app has a first-launch record (`state/first-launch/<app>.json`);
- *   3. the release was tagged after that record, and has a flag.
+ *   3. the release was tagged after that record, and has a flag no other live-able release shares.
  *
  * Gates are dumb thresholds (invariant #4): `evaluateHealth` is pure arithmetic, never a model.
  * An unknown reading (no data, too few sessions) holds — it never advances and never rolls back.
@@ -30,9 +30,11 @@ import { applyTransition } from "./state-machine.js";
  * Turning the policy off (or removing the first-launch record) freezes every rollout where it
  * is: nothing advances, and nothing rolls back automatically either.
  *
- * Rollback: from `staged` the store rollout is halted and the flag is left alone (it is still
- * OFF, and it may be shared with another surface of the same launch). From `live` the flag is
- * flipped OFF — the design's rollback — and the store rollout is halted.
+ * Rollback: from `staged` the store rollout is halted, the flag (still OFF) is left alone, and the
+ * release is marked `dead`, so no later flip can take the failed build live. From `live` the flag is
+ * flipped OFF — the design's rollback — the store rollout is halted, and the release is
+ * `rolled_back`. Only a release whose flag is its own is managed: a launch flag shared across
+ * surfaces stays with the human flip.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -222,32 +224,62 @@ async function stepRelease(
   }
   if (release.flag === null) return { skip: "release has no flag" };
 
-  const rollout = readRollout(deps.stateDir, release.release_id);
+  // The flag must be this release's alone. A launch flag shared with another surface's release
+  // would make our flip ON take that sibling live without its own gates, and our rollback flip
+  // OFF roll back a healthy sibling. Shared-flag launches stay with the human flip.
+  if (await flagIsShared(release, deps)) {
+    return { skip: "flag shared with another release; launch it by hand" };
+  }
+
+  let rollout = readRollout(deps.stateDir, release.release_id);
   const now = deps.now();
 
-  // Start: a dark build at rest with no rollout yet → first stage.
-  if (isDarkAtRest(release) && !rollout) {
-    // A flag already ON (shared with a surface that is live) means the flag poll takes this
-    // release live on the next reconcile; a staged rollout would only race it.
+  // Start: a dark build at rest → first stage. The rollout record is written BEFORE the
+  // transition, so a crash between the two resumes here instead of stranding the release.
+  const resumable = rollout?.status === "active" && rollout.stage_index === 0 && !rollout.live_at;
+  if (isDarkAtRest(release) && (!rollout || resumable)) {
+    // A flag already ON means the flag poll takes this release live on the next reconcile; a
+    // staged rollout would only race it.
     if ((await deps.flagClient.getState(release.flag)) === "on") {
       return { skip: "flag already ON; the flag poll takes it live" };
     }
     const percent = policy.stages[0]!;
     await deps.rollout.setPercent(release, percent);
+    if (!rollout) {
+      writeRollout(deps.stateDir, {
+        release_id: release.release_id,
+        app: release.app,
+        status: "active",
+        stage_index: 0,
+        percent,
+        stage_started_at: now,
+        events: [{ at: now, event: "staged", detail: `rollout started at ${percent}%` }],
+      });
+    }
     await transition(release, "staged", deps);
-    writeRollout(deps.stateDir, {
+    await notify(deps, release, "staged", "resolved", `${release.release_id} staged at ${percent}%`,
+      `Auto-release started a staged rollout of ${release.app} ${release.surface} ${release.version} at ${percent}% (flag still OFF).`);
+    log(`[auto-release] ${release.release_id}: → staged (${percent}%)`);
+    return { action: "staged", detail: `${percent}%` };
+  }
+
+  // Recovery: `staged` with no rollout record (a record lost after the transition). Rebuild it at
+  // the first stage and restart the soak, rather than leave the release stranded.
+  if (release.state === "staged" && !rollout) {
+    const percent = policy.stages[0]!;
+    await deps.rollout.setPercent(release, percent);
+    rollout = {
       release_id: release.release_id,
       app: release.app,
       status: "active",
       stage_index: 0,
       percent,
       stage_started_at: now,
-      events: [{ at: now, event: "staged", detail: `rollout started at ${percent}%` }],
-    });
-    await notify(deps, release, "staged", "resolved", `${release.release_id} staged at ${percent}%`,
-      `Auto-release started a staged rollout of ${release.app} ${release.surface} ${release.version} at ${percent}% (flag still OFF).`);
-    log(`[auto-release] ${release.release_id}: → staged (${percent}%)`);
-    return { action: "staged", detail: `${percent}%` };
+      events: [{ at: now, event: "recovered", detail: `rollout record rebuilt at ${percent}%` }],
+    };
+    writeRollout(deps.stateDir, rollout);
+    log(`[auto-release] ${release.release_id}: rollout record rebuilt at ${percent}%`);
+    return { action: "hold", detail: "rollout record rebuilt; soak restarted" };
   }
 
   if (!rollout || rollout.status !== "active") return { skip: "no active rollout" };
@@ -323,10 +355,12 @@ async function rollBack(
   const now = deps.now();
   const wasLive = release.state === "live";
   await deps.rollout.halt(release);
-  // From live, flipping the flag OFF is the rollback. From staged the flag is already OFF and may
-  // be shared with another surface's live release, so it is left alone.
+  // From live, flipping the flag OFF is the rollback → `rolled_back`. From staged the build never
+  // went live and failed its gate, so it is marked `dead` (terminal): no later flip ON can take a
+  // half-rolled-out failed build live. The flag is already OFF there and is left alone.
   if (wasLive) await deps.flagClient.setState(release.flag!, false);
-  await transition(release, "rolled_back", deps);
+  const to: ReleaseState = wasLive ? "rolled_back" : "dead";
+  await transition(release, to, deps);
   writeRollout(deps.stateDir, {
     ...rollout,
     status: "rolled_back",
@@ -334,18 +368,28 @@ async function rollBack(
   });
   await notify(deps, release, "rolled_back", "open", `${release.release_id} rolled back`,
     `Auto-release rolled back ${release.app} ${release.surface} ${release.version} from ${release.state}: ${reason}. ` +
-      (wasLive ? `Flag ${release.flag} is OFF; ` : "") +
+      (wasLive ? `Flag ${release.flag} is OFF; ` : "The build is marked dead; ") +
       "the store rollout is halted. Nothing further moves on its own for this release.");
-  log(`[auto-release] ${release.release_id}: → rolled_back (${reason})`);
+  log(`[auto-release] ${release.release_id}: → ${to} (${reason})`);
   return { action: "rolled_back", detail: reason };
 }
 
 async function transition(release: Release, to: ReleaseState, deps: AutoReleaseDeps): Promise<void> {
   const outcome = applyTransition(release, to, AUTO_RELEASE_ACTOR, deps.now);
-  if (!outcome.applied) {
-    throw new Error(`illegal or duplicate transition ${release.state} → ${to} (${outcome.reason})`);
-  }
+  // Already there (e.g. the flag poll projected `live` between our flip and this write): fine.
+  if (!outcome.applied && outcome.reason === "duplicate") return;
+  if (!outcome.applied) throw new Error(`illegal transition ${release.state} → ${to}`);
   await deps.backend.records.write(outcome.release);
+}
+
+/** True when any other non-dead release record carries the same flag. */
+async function flagIsShared(release: Release, deps: AutoReleaseDeps): Promise<boolean> {
+  for (const id of await deps.backend.records.scanIds()) {
+    if (id === release.release_id) continue;
+    const other = await deps.backend.records.read(id);
+    if (other && other.flag === release.flag && other.state !== "dead") return true;
+  }
+  return false;
 }
 
 /** Notify through the approval-webhook notifier, once per (release, event). */

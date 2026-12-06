@@ -8,7 +8,7 @@ import { z } from "zod";
  *                       └─ fail ─► dead          └─ reject ─► rejected
  *
  *   shipped_dark (or a no-review `uploaded`) → staged → live   (auto-release policy only)
- *   staged → rolled_back                                        (a failed health gate)
+ *   staged → dead                                               (a failed health gate)
  */
 export const RELEASE_STATES = [
   "tagged",

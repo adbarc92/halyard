@@ -13,7 +13,7 @@ import { appendTransition, isCurrentState } from "./record-store.js";
  *      └──── dead ◄──── (any pre-live state can fail) ────┘
  *   uploaded → live           (web/desktop: promote-to-prod, no review — wired at M4)
  *   in_review → rejected → in_review   (the triage/resubmit loop — wired at M3)
- *   shipped_dark | uploaded → staged → live | rolled_back   (auto-release policy, M-RELEASE)
+ *   shipped_dark | uploaded → staged → live | dead   (auto-release policy, M-RELEASE)
  */
 export const LEGAL_TRANSITIONS: Record<ReleaseState, readonly ReleaseState[]> = {
   tagged: ["built", "dead"],
@@ -33,8 +33,9 @@ export const LEGAL_TRANSITIONS: Record<ReleaseState, readonly ReleaseState[]> = 
   rejected: ["in_review", "shipped_dark", "dead"],
   shipped_dark: ["live", "staged", "dead"],
   // Auto-release only: the staged rollout reaches `live` when its last stage passes the health
-  // gate, or `rolled_back` when a gate fails (the store rollout is halted; the flag stays OFF).
-  staged: ["live", "rolled_back"],
+  // gate, or `dead` when a gate fails (the store rollout is halted; the flag stays OFF; a failed
+  // build that never went live must not be re-flippable to live).
+  staged: ["live", "dead"],
   live: ["rolled_back"],
   // Re-flippable: flipping the flag back ON after a rollback returns the release to live
   // (recorded as `live#2` via the attempt-qualified dedup key).
