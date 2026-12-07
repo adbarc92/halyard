@@ -78,3 +78,7 @@ export { approveProposal } from "./coordinator/approve.js";
 
 // Full reconcile orchestration (F1)
 export { runFullReconcile, triageAllApps, type FullReconcileReport } from "./orchestration/full-reconcile.js";
+
+// Auto-release after the first launch (M-RELEASE): policy off by default
+export * from "./coordinator/auto-release.js";
+export * from "./coordinator/first-launch.js";

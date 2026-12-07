@@ -109,6 +109,7 @@ const DEPLOYED_OR_BEYOND: ReadonlySet<Release["state"]> = new Set([
   "uploaded",
   "in_review",
   "shipped_dark",
+  "staged",
   "live",
   "rolled_back",
 ]);

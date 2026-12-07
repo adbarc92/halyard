@@ -257,6 +257,47 @@ const MaintenanceSchema = z
   })
   .strict();
 
+/**
+ * Auto-release (ADR: releases go out automatically after the app's first launch, which the owner
+ * does by hand). Optional and OFF by default: with `auto_promote` false — or the key absent — the
+ * policy never moves a release. Even when on, nothing moves until the app has a first-launch
+ * record (`halyard first-launch record`). Gates are dumb thresholds (invariant #4): a model never
+ * decides promote or roll back.
+ */
+const ReleasePolicySchema = z
+  .object({
+    auto_promote: z.boolean().default(false),
+    // Percent of users per rollout stage, strictly increasing, ending at 100. The last stage
+    // passing its gate is what flips the flag ON (→ live).
+    stages: z.array(z.number().int().min(1).max(100)).min(1).default([10, 50, 100]),
+    // Minimum time each stage must run (and pass its gate) before the next step.
+    soak_minutes: z.number().int().min(0).default(60),
+    // After `live`, health is still watched this long; a failing gate inside it rolls back.
+    live_watch_minutes: z.number().int().min(0).default(1440),
+    health: z
+      .object({
+        // Fail when crash-free users fall below this (only once min_sessions is reached).
+        crash_free_users_pct_min: z.number().min(0).max(100).default(99.5),
+        // Below this many sessions the reading is "unknown": hold, never advance.
+        min_sessions: z.number().int().min(0).default(100),
+      })
+      .strict()
+      .default({}),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    const ascending = p.stages.every((s, i) => i === 0 || s > p.stages[i - 1]!);
+    if (!ascending || p.stages.at(-1) !== 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["stages"],
+        message: "release_policy.stages must be strictly increasing and end at 100",
+      });
+    }
+  });
+
+export type ReleasePolicy = z.infer<typeof ReleasePolicySchema>;
+
 export const AppConfigSchema = z
   .object({
     version: z.literal(1),
@@ -279,6 +320,7 @@ export const AppConfigSchema = z
       })
       .strict(),
     maintenance: MaintenanceSchema,
+    release_policy: ReleasePolicySchema.optional(),
   })
   .strict();
 

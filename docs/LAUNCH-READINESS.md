@@ -23,7 +23,8 @@ coordinator degrades visibly rather than misfiring.
 | Toggle (env / repo var) | Armed | Unset (default) |
 |---|---|---|
 | `HALYARD_LIVE_FLAGS` + per-app `flags.api_url` + token | real flag provider (`HttpFlagClient`) | git-backed `FlagFileClient` |
-| `HALYARD_LIVE_PUBLISH` + channel endpoints | owned channels POST for real (`HttpPublisher`) | `FilePublisher` (writes a local record) |
+| `HALYARD_PUBLISH_ARMED=1` (the arm switch) + (`HALYARD_LIVE_PUBLISH` or a resolvable channel endpoint) | owned channels POST for real (`HttpPublisher`) | `FilePublisher` (writes a local record). Without the arm switch, neither `HALYARD_LIVE_PUBLISH` nor a pasted `BLOG_PUBLISH_URL`/`EMAIL_SEND_URL` publishes anything |
+| app `release_policy.auto_promote: true` + a first-launch record | later releases walk dark → staged → live on health gates and roll back on their own (`halyard autorelease`) | nothing moves; every release waits for the human flip |
 | `HALYARD_LIVE_MERGE` (repo var) + `GITHUB_TOKEN` + `pull-requests: write` | Renovate patch/minor auto-merge | `DryRunMergeClient` |
 | `ANTHROPIC_API_KEY` present (+ Pro) | LLM drafters/classifier | deterministic template/rule |
 | `HALYARD_APPROVAL_WEBHOOK` present | `WebhookNotifier` → your phone | `FileNotifier` (local file) |

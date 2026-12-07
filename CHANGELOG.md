@@ -9,6 +9,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Auto-release after the first launch, off by default: an app's `release_policy` (stages, soak,
+  health thresholds), a per-app first-launch record (`halyard first-launch record`), a `staged`
+  release state, `halyard autorelease` (dark → staged → live behind health gates, automatic
+  rollback on a failing gate), and an `auto_release` notice per step through the approval notifier.
+  Nothing moves for an app without both the policy switched on and the first-launch record.
+- The publish arm switch `HALYARD_PUBLISH_ARMED`: owned channels publish for real only when it is
+  exactly `1`. **Behaviour change:** `HALYARD_LIVE_PUBLISH` or a resolvable `BLOG_PUBLISH_URL` /
+  `EMAIL_SEND_URL` no longer arms `HttpPublisher` by itself; unarmed, announcements are written as
+  local `FilePublisher` records. (Decision 0002.)
+
 - MIT `LICENSE`. ([#1](https://github.com/adbarc92/halyard/pull/1))
 - This changelog.
 - `halyard status` rows carry `commit_sha`, so a release can be traced back to the commit it was

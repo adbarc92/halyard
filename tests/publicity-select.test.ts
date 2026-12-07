@@ -89,6 +89,7 @@ afterEach(() => {
   setSecretStore(envSecretStore);
   resetEntitlement();
   delete process.env.HALYARD_LIVE_PUBLISH;
+  delete process.env.HALYARD_PUBLISH_ARMED;
   if (stateDir) {
     rmSync(stateDir, { recursive: true, force: true });
     stateDir = "";
@@ -118,14 +119,16 @@ describe("makePublisher", () => {
     expect(p).toBeInstanceOf(FilePublisher);
   });
 
-  it("returns HttpPublisher when an enabled http channel has a resolvable endpoint_ref", () => {
+  it("returns HttpPublisher when ARMED and an enabled http channel has a resolvable endpoint_ref", () => {
+    process.env.HALYARD_PUBLISH_ARMED = "1";
     stateDir = mkdtempSync(join(tmpdir(), "halyard-pub-sel-"));
     setSecretStore({ get: (n) => (n === "BLOG_PUBLISH_URL" ? "https://cms.example.com/publish" : undefined) });
     const p = makePublisher(orgWithHttpChannel(), stateDir, now);
     expect(p).toBeInstanceOf(HttpPublisher);
   });
 
-  it("HALYARD_LIVE_PUBLISH=1 forces HttpPublisher regardless of channel config (back-compat override)", () => {
+  it("when ARMED, HALYARD_LIVE_PUBLISH=1 forces HttpPublisher regardless of channel config (back-compat override)", () => {
+    process.env.HALYARD_PUBLISH_ARMED = "1";
     stateDir = mkdtempSync(join(tmpdir(), "halyard-pub-sel-"));
     process.env.HALYARD_LIVE_PUBLISH = "1";
     setSecretStore({ get: () => undefined }); // no tokens needed — env override wins
@@ -133,7 +136,8 @@ describe("makePublisher", () => {
     expect(p).toBeInstanceOf(HttpPublisher);
   });
 
-  it("returns HttpPublisher when org has multiple channels and at least one http resolves", () => {
+  it("returns HttpPublisher when ARMED, with multiple channels and at least one http resolving", () => {
+    process.env.HALYARD_PUBLISH_ARMED = "1";
     stateDir = mkdtempSync(join(tmpdir(), "halyard-pub-sel-"));
     const org = makeOrg({
       x: { class: "third_party", gate: "human", publish: { type: "manual" } },
@@ -144,6 +148,39 @@ describe("makePublisher", () => {
     setSecretStore({ get: (n) => (n === "BLOG_PUBLISH_URL" ? "https://cms.example.com" : undefined) });
     const p = makePublisher(org, stateDir, now);
     expect(p).toBeInstanceOf(HttpPublisher);
+  });
+
+  // The explicit arm switch (decision 0002, rulings shortlist #29): a pasted secret alone never arms.
+  describe("arm switch (HALYARD_PUBLISH_ARMED)", () => {
+    it("a resolvable endpoint secret does NOT arm publishing while the switch is off", () => {
+      stateDir = mkdtempSync(join(tmpdir(), "halyard-pub-sel-"));
+      setSecretStore({ get: (n) => (n === "BLOG_PUBLISH_URL" ? "https://cms.example.com/publish" : undefined) });
+      expect(makePublisher(orgWithHttpChannel(), stateDir, now)).toBeInstanceOf(FilePublisher);
+    });
+
+    it("HALYARD_LIVE_PUBLISH plus every endpoint secret still writes local records only while unarmed", () => {
+      stateDir = mkdtempSync(join(tmpdir(), "halyard-pub-sel-"));
+      process.env.HALYARD_LIVE_PUBLISH = "1";
+      setSecretStore({ get: (n) => (n.endsWith("_URL") ? "https://cms.example.com" : undefined) });
+      expect(makePublisher(orgWithHttpChannel(), stateDir, now)).toBeInstanceOf(FilePublisher);
+    });
+
+    it("only the exact value 1 arms it", () => {
+      stateDir = mkdtempSync(join(tmpdir(), "halyard-pub-sel-"));
+      setSecretStore({ get: (n) => (n === "BLOG_PUBLISH_URL" ? "https://cms.example.com/publish" : undefined) });
+      for (const v of ["true", "yes", "0", ""]) {
+        process.env.HALYARD_PUBLISH_ARMED = v;
+        expect(makePublisher(orgWithHttpChannel(), stateDir, now), v).toBeInstanceOf(FilePublisher);
+      }
+      process.env.HALYARD_PUBLISH_ARMED = "1";
+      expect(makePublisher(orgWithHttpChannel(), stateDir, now)).toBeInstanceOf(HttpPublisher);
+    });
+
+    it("armed with nothing to publish to stays on the offline FilePublisher", () => {
+      process.env.HALYARD_PUBLISH_ARMED = "1";
+      setSecretStore({ get: () => undefined });
+      expect(makePublisher(orgWithHttpChannel(), "/tmp/state", now)).toBeInstanceOf(FilePublisher);
+    });
   });
 });
 

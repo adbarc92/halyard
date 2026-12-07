@@ -45,6 +45,8 @@ export function waitingOn(release: Release): string {
       return "developer fix + resubmit";
     case "shipped_dark":
       return "flag flip — the launch moment (human)";
+    case "staged":
+      return "staged rollout health gates (auto-release)";
     case "live":
       return "— (live)";
     case "rolled_back":
