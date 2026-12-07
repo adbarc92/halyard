@@ -159,6 +159,8 @@ export interface AutoReleaseDeps {
   stateDir: string;
   apps: AppConfig[];
   flagClient: FlagClient;
+  /** Per-app flag client (each app may use its own flag provider); falls back to `flagClient`. */
+  flagClientFor?: (app: AppConfig) => FlagClient;
   rollout: RolloutDriver;
   health: HealthSource;
   notifier: Notifier;
@@ -213,6 +215,7 @@ async function stepRelease(
   const app = deps.apps.find((a) => a.app.slug === release.app);
   if (!app) return { skip: "app not in scope" };
   const policy = app.release_policy;
+  const flagClient = deps.flagClientFor ? deps.flagClientFor(app) : deps.flagClient;
   if (!policy?.auto_promote) return { skip: "release_policy.auto_promote is off" };
 
   const first = readFirstLaunch(deps.stateDir, release.app);
@@ -240,7 +243,7 @@ async function stepRelease(
   if (isDarkAtRest(release) && (!rollout || resumable)) {
     // A flag already ON means the flag poll takes this release live on the next reconcile; a
     // staged rollout would only race it.
-    if ((await deps.flagClient.getState(release.flag)) === "on") {
+    if ((await flagClient.getState(release.flag)) === "on") {
       return { skip: "flag already ON; the flag poll takes it live" };
     }
     const percent = policy.stages[0]!;
@@ -287,7 +290,7 @@ async function stepRelease(
 
   const gate = evaluateHealth(await deps.health.read(release), policy.health);
 
-  if (gate.verdict === "fail") return rollBack(release, rollout, gate.reason, deps, log);
+  if (gate.verdict === "fail") return rollBack(release, rollout, gate.reason, deps, flagClient, log);
   if (gate.verdict === "unknown") {
     log(`[auto-release] ${release.release_id}: hold — ${gate.reason}`);
     return { action: "hold", detail: gate.reason };
@@ -297,9 +300,11 @@ async function stepRelease(
   const soaked = minutesBetween(rollout.stage_started_at, now) >= policy.soak_minutes;
 
   // Healthy and soaked, with stages left: widen the rollout (staged, or live after an early flip).
-  if (rollout.stage_index < lastStage) {
+  // Done only when the rollout itself is at 100%: a stage list shortened mid-rollout can leave
+  // stage_index at the last index while the store is still partial.
+  if (rollout.stage_index < lastStage || rollout.percent < 100) {
     if (!soaked) return { action: "hold", detail: `stage ${rollout.stage_index} soaking` };
-    const nextIndex = rollout.stage_index + 1;
+    const nextIndex = Math.min(rollout.stage_index + 1, lastStage);
     const percent = policy.stages[nextIndex]!;
     await deps.rollout.setPercent(release, percent);
     writeRollout(deps.stateDir, {
@@ -318,7 +323,7 @@ async function stepRelease(
   // Last stage, staged, healthy and soaked: flip the flag ON — the launch moment.
   if (release.state === "staged") {
     if (!soaked) return { action: "hold", detail: "last stage soaking" };
-    await deps.flagClient.setState(release.flag, true);
+    await flagClient.setState(release.flag, true);
     await transition(release, "live", deps);
     writeRollout(deps.stateDir, {
       ...rollout,
@@ -350,6 +355,7 @@ async function rollBack(
   rollout: RolloutRecord,
   reason: string,
   deps: AutoReleaseDeps,
+  flagClient: FlagClient,
   log: (m: string) => void,
 ): Promise<StepOutcome> {
   const now = deps.now();
@@ -357,8 +363,11 @@ async function rollBack(
   await deps.rollout.halt(release);
   // From live, flipping the flag OFF is the rollback → `rolled_back`. From staged the build never
   // went live and failed its gate, so it is marked `dead` (terminal): no later flip ON can take a
-  // half-rolled-out failed build live. The flag is already OFF there and is left alone.
-  if (wasLive) await deps.flagClient.setState(release.flag!, false);
+  // half-rolled-out failed build live. The flag is turned OFF whenever it is actually ON — read
+  // from the provider, not inferred from the record — so a hand flip during `staged` (before the
+  // next reconcile) is undone too.
+  const flagOn = (await flagClient.getState(release.flag!)) === "on";
+  if (wasLive || flagOn) await flagClient.setState(release.flag!, false);
   const to: ReleaseState = wasLive ? "rolled_back" : "dead";
   await transition(release, to, deps);
   writeRollout(deps.stateDir, {
@@ -368,7 +377,7 @@ async function rollBack(
   });
   await notify(deps, release, "rolled_back", "open", `${release.release_id} rolled back`,
     `Auto-release rolled back ${release.app} ${release.surface} ${release.version} from ${release.state}: ${reason}. ` +
-      (wasLive ? `Flag ${release.flag} is OFF; ` : "The build is marked dead; ") +
+      (wasLive ? `Flag ${release.flag} is OFF; ` : flagOn ? `Flag ${release.flag} was ON and is now OFF; the build is marked dead; ` : "The build is marked dead; ") +
       "the store rollout is halted. Nothing further moves on its own for this release.");
   log(`[auto-release] ${release.release_id}: → ${to} (${reason})`);
   return { action: "rolled_back", detail: reason };

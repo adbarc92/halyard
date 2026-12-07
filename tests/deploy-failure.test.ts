@@ -74,6 +74,7 @@ describe("§E: release runner deploy-failure path", () => {
     expect(releaseSucceeded("dead")).toBe(false);
     expect(releaseSucceeded("uploaded")).toBe(true);
     expect(releaseSucceeded("shipped_dark")).toBe(true);
+    expect(releaseSucceeded("staged")).toBe(true); // deployed, dark, mid-rollout: a CI re-run is not a failure
     expect(releaseSucceeded("live")).toBe(true);
   });
 });

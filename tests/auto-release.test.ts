@@ -224,6 +224,59 @@ describe("auto-release: a failing health gate rolls back", () => {
     expect(readRelease(stateDir, second)!.state).toBe("dead");
   });
 
+  it("while staged with the flag hand-flipped ON: rollback turns the flag OFF (real state, not the record)", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    const second = tagRelease("1.1.0", "second");
+    await reconcileOnce();
+    await autoRelease(apps); // → staged 10%
+    advance(61);
+    await flags.setState(`launch.${APP}.second`, true); // a human flip before the next reconcile
+    health.reading = { crash_free_users_pct: 97.0, sessions: 5000 };
+    await autoRelease(apps);
+    expect(await flags.getState(`launch.${APP}.second`)).toBe("off");
+    expect(readRelease(stateDir, second)!.state).toBe("dead");
+  });
+
+  it("a stage list shortened mid-rollout still advances the store to 100% before the flag flips", async () => {
+    const first = await firstLaunchByHand();
+    expect(first).toBeTruthy();
+    const second = tagRelease("1.1.0", "second");
+    await reconcileOnce();
+    await autoRelease([appWithPolicy(POLICY)]); // staged 10%
+    advance(61);
+    await autoRelease([appWithPolicy(POLICY)]); // stage 1: 50%
+    expect(readRollout(stateDir, second)!.percent).toBe(50);
+    advance(61);
+    const short = [appWithPolicy({ ...POLICY, stages: [10, 100] })]; // index 1 is now the last
+    const r1 = await autoRelease(short);
+    expect(r1.actions).toMatchObject([{ action: "advanced", detail: "100%" }]);
+    expect(driver.calls.at(-1)).toBe(`${second}:100`);
+    expect(readRelease(stateDir, second)!.state).toBe("staged");
+    expect(await flags.getState(`launch.${APP}.second`)).not.toBe("on");
+    advance(61);
+    await autoRelease(short);
+    expect(readRelease(stateDir, second)!.state).toBe("live");
+  });
+
+  it("uses each app's own flag client (flagClientFor), not one shared client", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    tagRelease("1.1.0", "second");
+    await reconcileOnce();
+    const seen: string[] = [];
+    const other = new FlagFileClient(stateDir, now);
+    const wrong = { getState: async () => { throw new Error("shared client used"); }, setState: async () => { throw new Error("shared client used"); } } as unknown as FlagFileClient;
+    const report = await runAutoRelease({
+      backend, stateDir, apps, flagClient: wrong,
+      flagClientFor: (a) => { seen.push(a.app.slug); return other; },
+      rollout: driver, health, notifier, now,
+    });
+    expect(report.errors).toEqual([]);
+    expect(seen).toContain(APP);
+    expect(report.actions[0]).toMatchObject({ action: "staged" });
+  });
+
   it("while live (inside the watch window): flips the flag OFF and rolls back", async () => {
     const apps = [appWithPolicy(POLICY)];
     await firstLaunchByHand();

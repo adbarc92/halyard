@@ -771,6 +771,7 @@ async function autoReleaseCmd(argv: string[]): Promise<number> {
     stateDir,
     apps,
     flagClient: makeFlagClient(apps, stateDir, now),
+    flagClientFor: (a) => makeFlagClient([a], stateDir, now),
     rollout: new RecordOnlyRolloutDriver(log),
     health: new FileHealthSource(stateDir),
     notifier: makeNotifier(org, stateDir, now),
