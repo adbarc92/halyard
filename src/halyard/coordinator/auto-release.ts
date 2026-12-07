@@ -300,11 +300,12 @@ async function stepRelease(
   const soaked = minutesBetween(rollout.stage_started_at, now) >= policy.soak_minutes;
 
   // Healthy and soaked, with stages left: widen the rollout (staged, or live after an early flip).
-  // Done only when the rollout itself is at 100%: a stage list shortened mid-rollout can leave
-  // stage_index at the last index while the store is still partial.
-  if (rollout.stage_index < lastStage || rollout.percent < 100) {
+  // Widening is keyed on the rollout's own percent, never the stage index: a stage list edited
+  // mid-rollout (shortened or lengthened) must neither skip the store to the flip nor move it back.
+  if (rollout.percent < 100) {
     if (!soaked) return { action: "hold", detail: `stage ${rollout.stage_index} soaking` };
-    const nextIndex = Math.min(rollout.stage_index + 1, lastStage);
+    const found = policy.stages.findIndex((st) => st > rollout.percent);
+    const nextIndex = found === -1 ? lastStage : found;
     const percent = policy.stages[nextIndex]!;
     await deps.rollout.setPercent(release, percent);
     writeRollout(deps.stateDir, {
@@ -314,7 +315,7 @@ async function stepRelease(
       stage_started_at: now,
       events: [...rollout.events, { at: now, event: "advanced", detail: `${percent}% (${gate.reason})` }],
     });
-    await notify(deps, release, `stage${nextIndex}`, "resolved", `${release.release_id} rollout at ${percent}%`,
+    await notify(deps, release, `at${percent}`, "resolved", `${release.release_id} rollout at ${percent}%`,
       `Auto-release widened the rollout of ${release.app} ${release.surface} ${release.version} to ${percent}%: ${gate.reason}.`);
     log(`[auto-release] ${release.release_id}: rollout → ${percent}%`);
     return { action: "advanced", detail: `${percent}%` };
@@ -368,8 +369,11 @@ async function rollBack(
   // next reconcile) is undone too.
   const flagOn = (await flagClient.getState(release.flag!)) === "on";
   if (wasLive || flagOn) await flagClient.setState(release.flag!, false);
-  const to: ReleaseState = wasLive ? "rolled_back" : "dead";
-  await transition(release, to, deps);
+  // Pick the end state from the freshest record: the flag poll may have projected `live` while we
+  // were halting / flipping.
+  const current = (await deps.backend.records.read(release.release_id)) ?? release;
+  const to: ReleaseState = wasLive || current.state === "live" ? "rolled_back" : "dead";
+  await transition(current, to, deps);
   writeRollout(deps.stateDir, {
     ...rollout,
     status: "rolled_back",
@@ -384,7 +388,10 @@ async function rollBack(
 }
 
 async function transition(release: Release, to: ReleaseState, deps: AutoReleaseDeps): Promise<void> {
-  const outcome = applyTransition(release, to, AUTO_RELEASE_ACTOR, deps.now);
+  // Re-read: the in-memory snapshot predates the flag / rollout calls, and the flag poll may have
+  // written a transition (and external refs) since. Never clobber it with a stale record.
+  const current = (await deps.backend.records.read(release.release_id)) ?? release;
+  const outcome = applyTransition(current, to, AUTO_RELEASE_ACTOR, deps.now);
   // Already there (e.g. the flag poll projected `live` between our flip and this write): fine.
   if (!outcome.applied && outcome.reason === "duplicate") return;
   if (!outcome.applied) throw new Error(`illegal transition ${release.state} → ${to}`);

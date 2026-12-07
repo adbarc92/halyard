@@ -474,6 +474,41 @@ describe("auto-release: edge cases from review", () => {
     expect(readRelease(stateDir, second)!.state).toBe("live");
     expect(notifier.sent.at(-1)!.title).toBe(`${second} is live`);
   });
+
+  it("does not clobber the flag poll's concurrent live projection (no duplicate live transition)", async () => {
+    const apps = [appWithPolicy(POLICY)];
+    await firstLaunchByHand();
+    const second = tagRelease("1.1.0", "second");
+    await reconcileOnce();
+    const realSet = flags.setState.bind(flags);
+    flags.setState = async (key: string, on: boolean) => {
+      await realSet(key, on);
+      await reconcile({ backend, sources: [flagPollSource(flags)], now });
+    };
+    for (let i = 0; i < 4; i++) {
+      await autoRelease(apps);
+      advance(61);
+    }
+    const rec = readRelease(stateDir, second)!;
+    expect(rec.transitions.filter((t) => t.to === "live")).toHaveLength(1);
+    expect(rec.transitions.find((t) => t.to === "live")!.by).not.toBe("auto-release"); // the poll's write survived
+  });
+
+  it("a stage list lengthened mid-rollout never moves a 100% rollout backwards", async () => {
+    await firstLaunchByHand();
+    const second = tagRelease("1.1.0", "second");
+    const apps = [appWithPolicy({ ...POLICY, stages: [10, 100] })];
+    for (let i = 0; i < 4; i++) {
+      await reconcileOnce();
+      await autoRelease(apps);
+      advance(61);
+    }
+    expect(readRelease(stateDir, second)!.state).toBe("live");
+    const before = [...driver.calls];
+    await autoRelease([appWithPolicy({ ...POLICY, stages: [10, 25, 50, 100] })]);
+    expect(driver.calls).toEqual(before); // no setPercent below 100
+    expect(readRollout(stateDir, second)!.percent).toBe(100);
+  });
 });
 
 describe("notifications ride the existing approval-webhook path", () => {
