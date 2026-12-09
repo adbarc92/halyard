@@ -24,8 +24,18 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
+
+      # Post-quantum TLS (docs/PQC.md step B): OpenSSL 3.5+ with Node's default group list makes
+      # every outbound TLS client offer the hybrid X25519MLKEM768 key exchange. Fail if a runtime
+      # change silently drops it.
+      - name: Post-quantum TLS runtime
+        run: >-
+          node -e "const [a,b]=process.versions.openssl.split('.').map(Number);
+          const ok=(a>3||(a===3&&b>=5))&&require('tls').DEFAULT_ECDH_CURVE==='auto';
+          console.log('openssl',process.versions.openssl,'curve',require('tls').DEFAULT_ECDH_CURVE);
+          process.exit(ok?0:1)"
 
       - run: npm ci
 

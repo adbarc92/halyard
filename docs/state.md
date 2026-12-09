@@ -27,4 +27,5 @@ What survives between sessions. Read at the start of a session, append at the en
 ## Open
 
 - Web-auth branch: green suite plus 7 manual auth checks, then merge: [TEST-PLAN](TEST-PLAN.md) exit criteria.
+- Post-quantum migration: inventory and Node 24 hybrid TLS done; steps C–G open, three need the owner: [PQC](PQC.md).
 - Rung 3 smoke per integration and live preflight before first launch: [TEST-PLAN](TEST-PLAN.md).
