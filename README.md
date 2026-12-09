@@ -322,8 +322,9 @@ Deploy is a **provider registry**, not a fixed target: each app picks a target p
 provider's schema at load time. Adding a target = adding a provider module, never editing
 another. Supported today:
 
-- **Web:** `cloudflare_pages` (wrangler), `vercel`, `fly` (flyctl), `github_pages` (gh), `aws`
-  (terraform), the generic `command` escape-hatch, and `local_dir` (local verify).
+- **Web:** `cloudflare_pages` (wrangler), `vercel`, `netlify` (netlify-cli), `fly` (flyctl),
+  `github_pages` (gh), `aws` (terraform), the generic `command` escape-hatch, and `local_dir`
+  (local verify).
 - **Desktop:** `github_releases` (gh), `itch` (butler), `command`, and `local_dir`.
 - **Mobile toolchain** (`surfaces.<ios|android>.toolchain`): `match` (fastlane, default) or
   `eas` (Expo Application Services).

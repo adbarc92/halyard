@@ -115,7 +115,7 @@ const AndroidSurfaceSchema = z
 
 // Deploy target is validated against the deploy-provider registry (see DeployTargetSchema).
 // Web providers include `cloudflare_pages` (wrangler), `local_dir` (local verify), and the
-// provider lanes (vercel, fly, github_pages, aws, generic command); creds come from env at
+// provider lanes (vercel, netlify, fly, github_pages, aws, generic command); creds come from env at
 // runtime, never config.
 const WebDeploySchema = deploySchemaFor("web");
 

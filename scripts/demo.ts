@@ -196,6 +196,12 @@ async function main(): Promise<void> {
       canned: "Production: https://demo-web-a1b2c3d4.vercel.app [2s]",
     },
     {
+      label: "Netlify (web) — netlify-cli deploy --prod",
+      surface: "web", target: "netlify", cli: "npx --yes netlify-cli deploy --prod --no-build --json",
+      app: webApp({ target: "netlify", site: "demo-web" }),
+      canned: '{"site_name":"demo-web","deploy_id":"a1b2c3d4","deploy_url":"https://a1b2c3d4--demo-web.netlify.app","url":"https://demo-web.netlify.app"}',
+    },
+    {
       label: "Fly.io (web) — flyctl deploy",
       surface: "web", target: "fly", cli: "flyctl deploy --app demo-web",
       app: webApp({ target: "fly", app: "demo-web" }),
