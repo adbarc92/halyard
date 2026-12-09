@@ -114,6 +114,8 @@ jobs:
           # Web deploy creds (Cloudflare) — resolved from secrets, never config.
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Web deploy creds (Netlify) — read by netlify-cli from env, never config or argv.
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           # iOS signing + upload creds — resolved from secrets, never config.
           MATCH_REPO: ${{ secrets.MATCH_REPO }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}

@@ -49,7 +49,7 @@ describe("L0 deploy registry: resolution + surface guard", () => {
       expect(targets).toContain(t);
     }
     // Provider-lane stubs are registered so the registry compiles and validates config.
-    for (const t of ["command", "vercel", "fly", "github_pages", "itch", "aws"]) {
+    for (const t of ["command", "vercel", "netlify", "fly", "github_pages", "itch", "aws"]) {
       expect(targets).toContain(t);
     }
   });

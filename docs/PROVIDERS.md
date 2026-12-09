@@ -20,7 +20,8 @@ toolchain** (`match` or `eas`), and desktop has an optional pre-deploy **signing
   provider that uses the shell — because `deploy.command` is an operator-trusted config string,
   not a runtime value.
 - **Credentials are env-only, never config.** Deploy tokens are read from the environment at
-  runtime by the underlying CLI (`wrangler`, `vercel`, `flyctl`, `gh`, `butler`, `terraform`);
+  runtime by the underlying CLI (`wrangler`, `vercel`, `netlify-cli`, `flyctl`, `gh`, `butler`,
+  `terraform`);
   they are never written to config, passed as a flag, or logged (invariant #4). See
   [CREDENTIALS.md](CREDENTIALS.md) for the full env-var matrix.
 - **Third-party social is draft-only (#5); payments are verify-only.** Publicity to owned
@@ -55,6 +56,17 @@ declares the surface(s) it is valid for, and the registry rejects a mismatch at 
   deploy:
     target: vercel
     project: aurora-web        # optional — Vercel infers it from the linked dir
+  ```
+
+## `netlify`
+- **Runs:** `npx --yes netlify-cli deploy --prod --no-build --dir <outputDir> --site <site> --message <commit> --json` (via `runArgv`, no shell). `--no-build` because halyard's build step already produced `<outputDir>`. Parses the JSON output: `previewUrl` is `deploy_url` (the per-deploy `https://<deploy-id>--<site>.netlify.app`), falling back to `url` (the live site), then to the first `*.netlify.app` URL in the text. The live site URL and deploy ID are recorded in `details`.
+- **Valid for:** web.
+- **Env at runtime:** `NETLIFY_AUTH_TOKEN` (read by `netlify-cli`; never passed as `--auth` and never logged).
+- **Config:**
+  ```yaml
+  deploy:
+    target: netlify
+    site: aurora-web           # Netlify site (project) ID or name
   ```
 
 ## `fly`
