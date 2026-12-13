@@ -265,7 +265,10 @@ halyard autorelease [--apps <slug,slug>] [--apps-dir <dir>] [--app-config <path>
   A short SHA agrees with a longer one it is a prefix of, and the record keeps the longer one, so
   once a full SHA is recorded the commit must match it exactly.
 - Each `status` row carries the release's `commit_sha`, `work_items` (empty if none) and
-  `launch_id` (null for a release not linked to a launch).
+  `launch_id` (null for a release not linked to a launch). Its 15-key JSON shape is pinned by
+  [`tests/contracts/status-row.contract.json`](tests/contracts/status-row.contract.json) and
+  guarded by [`tests/status-contract.test.ts`](tests/status-contract.test.ts); run
+  `npm run contract:hash` to print its LF-normalised SHA-256 fingerprint for external consumers.
 - Each command accepts only the flags listed above. Any other flag is an error: the command
   prints the unknown flag and the flags it accepts to stderr and exits 2 before doing any work.
   No command takes a positional argument after its subcommand either: a stray token (`halyard

@@ -2,7 +2,7 @@
   "repo": "halyard",
   "roadmap": "No roadmap file on main (owner ruling 2026-12-04: \"Graph from open issues and any other documented gaps\"). Sources: open issues #9 and #11; docs/state.md; docs/TEST-PLAN.md; docs/LAUNCH-READINESS.md; README.md Limits; review notes on PRs #14 and #19",
   "built_from": "f9701c0",
-  "updated": "2026-12-05",
+  "updated": "2026-12-13",
   "constraints": [
     {
       "id": "K1",
@@ -66,7 +66,7 @@
       "title": "Put the status row under a contract",
       "kind": "task",
       "source": "issue #9",
-      "status": "todo",
+      "status": "done",
       "deps": [],
       "writes": [
         "tests/contracts/",
@@ -203,7 +203,7 @@
       "title": "Commit new state subfolders from workflows",
       "kind": "task",
       "source": "proposed",
-      "status": "todo",
+      "status": "done",
       "deps": [],
       "writes": [
         "scripts/commit-state.sh",

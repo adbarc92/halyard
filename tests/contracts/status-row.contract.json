@@ -1,0 +1,67 @@
+{
+  "name": "halyard.status.row",
+  "version": 1,
+  "description": "One element of the JSON array emitted by `halyard status` (produced by summarizeRelease).",
+  "fields": {
+    "release_id": { "type": "string", "nullable": false },
+    "app": { "type": "string", "nullable": false },
+    "surface": { "type": "string", "nullable": false },
+    "version": { "type": "string", "nullable": false },
+    "state": {
+      "type": "enum",
+      "nullable": false,
+      "values": [
+        "tagged",
+        "built",
+        "tested",
+        "dead",
+        "uploaded",
+        "in_review",
+        "rejected",
+        "shipped_dark",
+        "staged",
+        "live",
+        "rolled_back"
+      ]
+    },
+    "waiting_on": { "type": "string", "nullable": false },
+    "last_transition": {
+      "type": "object",
+      "nullable": true,
+      "fields": {
+        "to": { "type": "string", "nullable": false },
+        "by": { "type": "string", "nullable": false },
+        "at": { "type": "string", "nullable": false }
+      }
+    },
+    "age_hours": { "type": "number", "nullable": true },
+    "flag": { "type": "string", "nullable": true },
+    "review_status": { "type": "string", "nullable": true },
+    "flag_state": { "type": "string", "nullable": true },
+    "commit_sha": { "type": "string", "nullable": true },
+    "work_items": { "type": "string[]", "nullable": false },
+    "launch_id": { "type": "string", "nullable": true },
+    "stuck": { "type": "boolean", "nullable": false }
+  },
+  "sample": {
+    "release_id": "rel_aurora_ios_1.4.0",
+    "app": "aurora",
+    "surface": "ios",
+    "version": "1.4.0",
+    "state": "shipped_dark",
+    "waiting_on": "flag flip — the launch moment (human)",
+    "last_transition": {
+      "to": "shipped_dark",
+      "by": "asc-review-poll",
+      "at": "2026-06-06T00:00:00.000Z"
+    },
+    "age_hours": 24,
+    "flag": "launch.aurora.offline_sync",
+    "review_status": "READY_FOR_DISTRIBUTION",
+    "flag_state": "off",
+    "commit_sha": "c2ce937",
+    "work_items": ["owner/repo#12 tt:79543641f61630ca"],
+    "launch_id": "lnch_aurora_offline_sync",
+    "stuck": true
+  }
+}

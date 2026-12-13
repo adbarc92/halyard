@@ -22,10 +22,15 @@ git config user.email "halyard-bot@users.noreply.github.com"
 # The files THIS run created/modified under state/, relative to the job's checkout.
 # NUL-delimited + --no-renames so paths with spaces/odd chars survive intact; strip the
 # 3-char "XY " status prefix from each porcelain entry.
+# --untracked-files=all: without it, a brand-new subfolder (e.g. state/rollouts/) is
+# reported as ONE directory entry ("?? state/rollouts/"), which `cp` can't copy, and
+# copying the whole directory could clobber sibling files a concurrent writer already
+# pushed into that same folder. Listing individual files keeps us to exactly this run's
+# writes.
 changed=()
 while IFS= read -r -d '' entry; do
   changed+=("${entry:3}")
-done < <(git status --porcelain -z --no-renames -- state/)
+done < <(git status --porcelain -z --no-renames --untracked-files=all -- state/)
 
 if [ "${#changed[@]}" -eq 0 ]; then
   echo "no state change"
@@ -34,6 +39,18 @@ fi
 
 src="$(pwd)"
 wt="$(mktemp -d)"
+
+# Always tear down the temp worktree, on success, no-op, or failure. cd back to $src first:
+# Windows (Git Bash) refuses to delete a directory that is some process's cwd. Cleanup
+# errors are ignored so they never mask the script's real exit status.
+cleanup() {
+  cd "$src" 2>/dev/null || true
+  git worktree remove --force "$wt" >/dev/null 2>&1 || true
+  rm -rf "$wt" 2>/dev/null || true
+  git worktree prune >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
 git worktree add --quiet --detach "$wt" HEAD
 cd "$wt"
 
