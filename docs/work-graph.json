@@ -1,7 +1,7 @@
 {
   "repo": "halyard",
   "roadmap": "No roadmap file on main (owner ruling 2026-12-04: \"Graph from open issues and any other documented gaps\"). Sources: open issues #9 and #11; docs/state.md; docs/TEST-PLAN.md; docs/LAUNCH-READINESS.md; README.md Limits; review notes on PRs #14 and #19",
-  "built_from": "f9701c0",
+  "built_from": "e208323",
   "updated": "2026-12-13",
   "constraints": [
     {
@@ -222,7 +222,7 @@
       "title": "Make live publishing in the reconcile cron opt-in",
       "kind": "task",
       "source": "proposed",
-      "status": "todo",
+      "status": "done",
       "deps": [],
       "writes": [
         "src/halyard/publicity/select.ts",
@@ -236,7 +236,7 @@
       "open": [
         "docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow. HALYARD_LIVE_FLAGS is hard-coded too: same treatment?"
       ],
-      "note": "Scope widened 2026-12-05 by the ruling that owned channels auto-publish only behind an explicit arm switch (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Turning the switch on is the owner's go. The reconcile.yml half (HALYARD_LIVE_PUBLISH, HALYARD_LIVE_FLAGS) is split out to P-live-flag behind owner gate G-live29 (2026-12-05 overnight hygiene lane)"
+      "note": "Scope widened 2026-12-05 by the ruling that owned channels auto-publish only behind an explicit arm switch (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Turning the switch on is the owner's go. The reconcile.yml half (HALYARD_LIVE_PUBLISH, HALYARD_LIVE_FLAGS) is split out to P-live-flag behind owner gate G-live29 (2026-12-05 overnight hygiene lane) Implemented (HALYARD_PUBLISH_ARMED=1 in select.ts, tests/publicity-select.test.ts, docs/LAUNCH-READINESS.md) and merged in PR #24 (8596e23)."
     },
     {
       "id": "G-live29",
@@ -280,7 +280,7 @@
       "title": "Run the web console suite in CI",
       "kind": "task",
       "source": "docs/TEST-PLAN.md Rung 0; PR #14 'Not in this PR'",
-      "status": "todo",
+      "status": "doing",
       "deps": [],
       "writes": [
         ".github/workflows/ci.yml"
@@ -291,7 +291,9 @@
       "size": "S",
       "open": [
         "PR #19 reports web:test failing once under an unattended runner, cause unknown"
-      ]
+      ],
+      "issue": 28,
+      "note": "PR #28 open for owner CI-gate merge."
     },
     {
       "id": "TPR2",
