@@ -65,6 +65,7 @@ All resolve from the secret store at runtime (`SECRET:NAME` in config → env / 
 - [ ] `commit-state.sh` can push to `main` (workflow has `contents: write`; maintenance also `pull-requests: write` if auto-merge).
 - [ ] Crons in `reconcile.yml` / `maintenance.yml` match `halyard.config.yml`.
 - [ ] Coordinating **more than one app**? Set `HALYARD_LICENSE_KEY` (multi-app is Pro) or scope every acting command with `--apps <slug>` — unscoped `reconcile`/`maintenance` over >1 app fails loudly on the free tier.
+- [ ] Exposing the **web console** beyond loopback? Set `HALYARD_CONSOLE_TOKEN` and terminate TLS at a reverse proxy that negotiates hybrid post-quantum key exchange (`X25519MLKEM768`) — e.g. **Caddy built with Go 1.24+** (hybrid ML-KEM enabled by default in Go 1.24 `crypto/tls`) or **nginx / HAProxy linked against OpenSSL 3.5+** (default TLS 1.3 group list includes `X25519MLKEM768`). See [PQC.md](PQC.md) (item #8, step D) and [INTEGRATION.md](INTEGRATION.md#auth-embedding-behind-the-hub--a-reverse-proxy).
 
 ---
 

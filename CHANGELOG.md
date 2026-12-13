@@ -9,6 +9,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Pinned JSON contract for `halyard status` rows (`tests/contracts/status-row.contract.json`)
+  covering all 15 row fields with a realistic sample, guarded by `tests/status-contract.test.ts`
+  (pinned SHA-256 + exact key-set and type assertions against `summarizeRelease` and CLI output)
+  and `npm run contract:hash` (`scripts/contract-hash.ts`), which normalises CRLF/LF so Windows
+  and CI print the identical digest. ([#9](https://github.com/adbarc92/halyard/issues/9))
+- Post-quantum TLS documentation updates in `docs/PQC.md` and `docs/LAUNCH-READINESS.md`:
+  reverse-proxy `X25519MLKEM768` recommendation for exposing the loopback-only web console
+  (Step D) and deploy/toolchain CLI TLS audit (Step G).
+
 - Auto-release after the first launch, off by default: an app's `release_policy` (stages, soak,
   health thresholds), a per-app first-launch record (`halyard first-launch record`), a `staged`
   release state, `halyard autorelease` (dark → staged → live behind health gates, automatic
@@ -52,6 +61,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([#7](https://github.com/adbarc92/halyard/issues/7))
 
 ### Fixed
+
+- `scripts/commit-state.sh` now passes `--untracked-files=all` to `git status --porcelain` so
+  files created inside brand-new `state/` subfolders are listed individually rather than as a
+  directory entry (which caused `cp` without `-r` to fail and risked clobbering concurrent
+  writers), and cleans up its temporary worktree on exit. Covered by `tests/commit-state.test.ts`.
 
 - `halyard release run` no longer re-runs a release whose record is already `dead`. Before, a
   re-run judged only the current run's gates, so a now-passing build and test deployed while the
