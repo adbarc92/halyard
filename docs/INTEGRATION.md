@@ -180,7 +180,8 @@ directory** by default, or an absolute path supplied via the `HALYARD_CONFIG_ROO
 From that root it reads:
 
 - `halyard.config.yml` (org config)
-- `apps/<slug>/app.yml` (per-app config)
+- `<apps dir>/<slug>/app.yml` (per-app config), where the apps dir is the config's top-level
+  `apps_dir` resolved against the root, else `apps/`
 
 The head reads `stateDir` from `coordinator.state_dir` in `halyard.config.yml` (a required
 field; there is no system default — the example config uses `./state`), resolved relative to

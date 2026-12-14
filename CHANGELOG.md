@@ -65,6 +65,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The web console honors the config's `apps_dir` (resolved against the config root, like
+  `coordinator.state_dir`), where before it read `apps/` only. `app init` still scaffolds into
+  `./apps` unless given `--apps-dir`. Covered by `web/tests/project-apps-dir.test.ts`.
+- `halyard reconcile --app-config` and `halyard autorelease --app-config` with no value (at the
+  end of argv, before another flag, or empty) now exit 2 naming `--app-config` before reading or
+  writing any state. Covered by `tests/r19-apps-dir-followups.test.ts`.
+
 - `scripts/commit-state.sh` now passes `--untracked-files=all` to `git status --porcelain` so
   files created inside brand-new `state/` subfolders are listed individually rather than as a
   directory entry (which caused `cp` without `-r` to fail and risked clobbering concurrent

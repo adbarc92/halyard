@@ -58,8 +58,9 @@ export function chooseFlagClient(apps: AppConfig[], stateDir: string, now: Clock
 export function loadProject(root: string, now: Clock = systemClock): Project {
   try {
     const org = loadOrgConfig(join(root, "halyard.config.yml"));
-    const slugs = discoverAppSlugs(join(root, "apps"));
-    const apps = slugs.map((slug) => loadAppConfig(join(root, "apps", slug, "app.yml")));
+    const appsDir = org.apps_dir ? resolve(root, org.apps_dir) : join(root, "apps");
+    const slugs = discoverAppSlugs(appsDir);
+    const apps = slugs.map((slug) => loadAppConfig(join(appsDir, slug, "app.yml")));
     const stateDir = resolve(root, org.coordinator.state_dir);
     const canonDir = resolve(root, org.drafting.voice_canon);
     return { ok: true, root, org, apps, stateDir, canonDir, flagClient: chooseFlagClient(apps, stateDir, now) };
