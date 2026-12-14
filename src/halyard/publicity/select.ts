@@ -5,6 +5,8 @@ import { AnthropicDrafter } from "./anthropic-drafter.js";
 import { TemplateDrafter } from "./template-drafter.js";
 import type { Drafter } from "./drafter.js";
 import { FilePublisher, HttpPublisher } from "./publishers.js";
+import { AudiencePublisher } from "./audience.js";
+import type { SecretRef } from "../config/secret-ref.js";
 import type { Publisher } from "./publishers.js";
 import { FileNotifier, WebhookNotifier } from "./notify.js";
 import type { Notifier } from "./notify.js";
@@ -27,6 +29,10 @@ export function isPublishArmed(): boolean {
  * Select the publicity publisher from org config — single source of truth shared by the
  * CLI reconcile and future web consumers (do not fork this):
  *
+ *   - `AudiencePublisher` when BOTH `AUDIENCE_INGEST_URL` and `AUDIENCE_INGEST_TOKEN` resolve to
+ *     non-empty values. The ingest service holds every post for review (`publishMode: "review"`),
+ *     so this path does not need the arm switch. If either is unset, selection falls through to
+ *     the rules below unchanged;
  *   - `HttpPublisher` only when publishing is ARMED (`HALYARD_PUBLISH_ARMED=1`) AND either
  *     `HALYARD_LIVE_PUBLISH` is set (back-compat env override) or at least one channel declares
  *     `publish.type === "http"` with a resolvable `endpoint_ref` token;
@@ -46,6 +52,10 @@ export function makePublisher(
   stateDir: string,
   now: () => string,
 ): Publisher {
+  const audienceUrl = tryResolveSecret("SECRET:AUDIENCE_INGEST_URL" as SecretRef);
+  const audienceToken = tryResolveSecret("SECRET:AUDIENCE_INGEST_TOKEN" as SecretRef);
+  if (audienceUrl && audienceToken) return new AudiencePublisher({ url: audienceUrl, token: audienceToken });
+
   const wantsLive =
     Boolean(process.env.HALYARD_LIVE_PUBLISH) ||
     Object.values(org.channels).some(

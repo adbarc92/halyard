@@ -111,7 +111,11 @@ export async function fanOutAnnouncement(
         }
         const result = await deps.publisher.publish(channelName, draft, channel.publish.endpoint_ref, {
           launchId: launch.launch_id,
-          workItems: launch.work_items ?? [],
+          releaseId: announcement.releaseId,
+          workItems:
+            announcement.workItems && announcement.workItems.length > 0
+              ? announcement.workItems
+              : (launch.work_items ?? []),
         });
         await markChannel(channelName);
         outcomes.push({ channel: channelName, action: "published", detail: result.url });

@@ -24,6 +24,7 @@ coordinator degrades visibly rather than misfiring.
 |---|---|---|
 | `HALYARD_LIVE_FLAGS` + per-app `flags.api_url` + token | real flag provider (`HttpFlagClient`) | git-backed `FlagFileClient` |
 | `HALYARD_PUBLISH_ARMED=1` (the arm switch) + (`HALYARD_LIVE_PUBLISH` or a resolvable channel endpoint) | owned channels POST for real (`HttpPublisher`) | `FilePublisher` (writes a local record). Without the arm switch, neither `HALYARD_LIVE_PUBLISH` nor a pasted `BLOG_PUBLISH_URL`/`EMAIL_SEND_URL` publishes anything |
+| `AUDIENCE_INGEST_URL` + `AUDIENCE_INGEST_TOKEN` (both) | owned channels POST to the audience ingest service in review mode (`AudiencePublisher`). This takes precedence over the row above and does not check `HALYARD_PUBLISH_ARMED` | selection falls through to the row above, unchanged |
 | app `release_policy.auto_promote: true` + a first-launch record | later releases walk dark → staged → live on health gates and roll back on their own (`halyard autorelease`) | nothing moves; every release waits for the human flip |
 | `HALYARD_LIVE_MERGE` (repo var) + `GITHUB_TOKEN` + `pull-requests: write` | Renovate patch/minor auto-merge | `DryRunMergeClient` |
 | `ANTHROPIC_API_KEY` present (+ Pro) | LLM drafters/classifier | deterministic template/rule |
@@ -48,6 +49,7 @@ All resolve from the secret store at runtime (`SECRET:NAME` in config → env / 
 | **Flag provider** | `AURORA_FLAG_PROVIDER_KEY` (per app `flags.api_key_ref`) + `flags.api_url` | + `HALYARD_LIVE_FLAGS=1` |
 | **Crash triage** | `SENTRY_AUTH_TOKEN`, app `triage.sentry.{org, project_ref}` | see [OBSERVABILITY.md](OBSERVABILITY.md) |
 | **Owned publish** | `BLOG_PUBLISH_URL`, `EMAIL_SEND_URL` | + `HALYARD_LIVE_PUBLISH=1` |
+| **Audience ingest** | `AUDIENCE_INGEST_URL`, `AUDIENCE_INGEST_TOKEN` | optional; both required; posts held for review (`AudiencePublisher`) |
 | **Payments** | the key its `payments.api_key_ref` names | optional; see [PAYMENTS.md](PAYMENTS.md); verify with `halyard payments verify` |
 | **Drafting (agents)** | `ANTHROPIC_API_KEY` | optional; Pro; falls back to templates |
 | **Pro license** | `HALYARD_LICENSE_KEY` | optional; unlocks AI agents / auto-merge / multi-app — see [LICENSING.md](LICENSING.md) |

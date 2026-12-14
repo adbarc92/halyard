@@ -39,6 +39,8 @@ const LIVE_VARS = [
   "HALYARD_APPROVAL_WEBHOOK",
   "ANTHROPIC_API_KEY",
   "HALYARD_PUBLISH_ARMED",
+  "AUDIENCE_INGEST_URL",
+  "AUDIENCE_INGEST_TOKEN",
 ] as const;
 
 /** The live variables present in `env` (set at all, even empty — an empty one is still a mistake). */

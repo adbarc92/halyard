@@ -39,6 +39,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   exactly `1`. **Behaviour change:** `HALYARD_LIVE_PUBLISH` or a resolvable `BLOG_PUBLISH_URL` /
   `EMAIL_SEND_URL` no longer arms `HttpPublisher` by itself; unarmed, announcements are written as
   local `FilePublisher` records. (Decision 0002.)
+- `AudiencePublisher`: hands owned-channel announcements to an audience ingest service for review
+  (`publishMode: "review"`, `generate: false`). Selected when both `AUDIENCE_INGEST_URL` and
+  `AUDIENCE_INGEST_TOKEN` resolve; if either is unset, publisher selection is unchanged. The
+  Idempotency-Key is built from the release id (or launch id) and channel, not the drafted title.
+  A non-2xx response fails the channel as retryable and names only the status code. Announcements
+  and `PublishContext` now carry the release id and the release's work items, falling back to the
+  launch's. `smoke:lap` refuses to run when either variable is set.
+  ([#11](https://github.com/adbarc92/halyard/issues/11))
 
 - MIT `LICENSE`. ([#1](https://github.com/adbarc92/halyard/pull/1))
 - This changelog.
