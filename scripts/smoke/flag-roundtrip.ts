@@ -6,6 +6,7 @@
  *
  *   AURORA_FLAG_PROVIDER_KEY=... npm run smoke:flags -- --app aurora
  *
+ * The output also carries `tls`: the TLS group the provider negotiated (PQC Step C).
  * Exit 0 = the round-trip reflected the writes. (The provider has no delete in the generic
  * client, so remove the sentinel flag in the provider UI afterwards.)
  */
@@ -14,6 +15,7 @@ import { parseFlags, requireFlag } from "../../src/halyard/cli-args.js";
 import { loadAppConfig } from "../../src/halyard/config/loader.js";
 import { HttpFlagClient } from "../../src/halyard/flags/http-client.js";
 import { tryResolveSecret } from "../../src/halyard/secrets/resolve.js";
+import { probeTlsEndpoint } from "../../src/halyard/tls-probe.js";
 
 async function main(): Promise<number> {
   const flags = parseFlags(process.argv.slice(2));
@@ -37,8 +39,11 @@ async function main(): Promise<number> {
   await client.setState(key, false);
   const off = await client.getState(key);
 
+  // Which TLS group the provider negotiated (PQC Step C). Informational: it doesn't gate `ok`.
+  const tls = await probeTlsEndpoint(baseUrl);
+
   const ok = on === "on" && off === "off";
-  console.log(JSON.stringify({ app: slug, key, on, off, ok }, null, 2));
+  console.log(JSON.stringify({ app: slug, key, on, off, ok, tls }, null, 2));
   if (!ok) {
     console.error("FAIL: the round-trip did not reflect the writes");
     return 1;

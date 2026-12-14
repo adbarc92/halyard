@@ -21,6 +21,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Post-quantum TLS documentation updates in `docs/PQC.md` and `docs/LAUNCH-READINESS.md`:
   reverse-proxy `X25519MLKEM768` recommendation for exposing the loopback-only web console
   (Step D) and deploy/toolchain CLI TLS audit (Step G).
+- Negotiated TLS group reporting (PQC Step C, code half): `probeTlsEndpoint` / `isHybridPqcGroup`
+  report the protocol, cipher and key-exchange group a server picks and whether it is a hybrid
+  ML-KEM group; new `npm run smoke:tls` (`--url` or `--app`), and `npm run smoke:flags` output
+  gains a `tls` field. The live-credential run remains for the owner.
 - Auto-release after the first launch, off by default: an app's `release_policy` (stages, soak,
   health thresholds), a per-app first-launch record (`halyard first-launch record`), a `staged`
   release state, `halyard autorelease` (dark → staged → live behind health gates, automatic

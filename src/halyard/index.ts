@@ -82,3 +82,6 @@ export { runFullReconcile, triageAllApps, type FullReconcileReport } from "./orc
 // Auto-release after the first launch (M-RELEASE): policy off by default
 export * from "./coordinator/auto-release.js";
 export * from "./coordinator/first-launch.js";
+
+// Negotiated TLS group probe (PQC Step C)
+export * from "./tls-probe.js";
