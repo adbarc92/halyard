@@ -10,10 +10,11 @@ the exact environment variable that carries it at runtime. It complements
 Invariant #4: **config holds secret *references* (`SECRET:NAME`), never values.** But not
 every credential even appears in config — deploy tokens don't. The dividing line:
 
-- **Deploy / build tokens are env-only.** The deploy CLIs (`wrangler`, `vercel`, `flyctl`,
-  `gh`, `butler`, `terraform`) and the EAS toolchain read their token straight from the
-  **environment** at runtime. Halyard never names these in `app.yml`, never passes them as a
-  flag, and never logs them. The CI workflow injects them from the Actions secret store.
+- **Deploy / build tokens are env-only.** The deploy CLIs (`wrangler`, `vercel`,
+  `netlify-cli`, `flyctl`, `gh`, `butler`, `terraform`) and the EAS toolchain read their
+  token straight from the **environment** at runtime. Halyard never names these in `app.yml`,
+  never passes them as a flag, and never logs them. The CI workflow injects them from the
+  Actions secret store.
 - **Everything else is a `SECRET:NAME` ref in config.** Flag-provider tokens, payments keys,
   Sentry, mobile store/signing creds, calendar — these are named in `app.yml` /
   `halyard.config.yml` as `SECRET:NAME` and resolved from the env var `NAME` at runtime.
@@ -27,6 +28,7 @@ credential **is** a `SECRET:` ref that resolves to its env var.
 |---|---|---|---|---|
 | `cloudflare_pages` | web | Cloudflare API token + account | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | no — env-only |
 | `vercel` | web | Vercel token | `VERCEL_TOKEN` | no — env-only |
+| `netlify` | web | Netlify personal access token | `NETLIFY_AUTH_TOKEN` | no — env-only |
 | `fly` | web | Fly API token | `FLY_API_TOKEN` | no — env-only |
 | `github_pages` | web | GitHub token | `GITHUB_TOKEN` / `GH_TOKEN` | no — env-only |
 | `aws` | web | AWS keys (+ TF remote state) | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | no — env-only |
