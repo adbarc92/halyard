@@ -15,8 +15,8 @@ import {
 } from "../src/halyard/index.js";
 import { buildAppBuildVdf, extractSteamBuildId } from "../src/halyard/surfaces/deploy/steam.js";
 
-const FAKE_USER = "openbarclay_buildbot";
-const FAKE_VDF_SECRET = "base64_super_secret_steam_guard_vdf_998877";
+const FAKE_USER = "example_buildbot";
+const FAKE_VDF_SECRET = "test_fake_steam_guard_vdf_998877";
 
 afterEach(() => {
   setSecretStore(envSecretStore);
@@ -128,6 +128,7 @@ describe("buildAppBuildVdf & extractSteamBuildId", () => {
     expect(vdf).toContain('"SetLive" ""');
     expect(vdf).toContain('"Preview" "0"');
     expect(vdf).toContain('"LocalPath" "*"');
+    expect(vdf).toContain('"FileExclusion" ".git"');
     // Injected newline + SetLive directive must be stripped/neutralized, never a separate VDF line.
     expect(vdf).not.toMatch(/^\s*"SetLive"\s+"default"/m);
   });
@@ -186,10 +187,13 @@ describe("steamProvider.deploy", () => {
 
     expect(runner.run).not.toHaveBeenCalled();
     expect(capturedCmd).toBe("steamcmd");
-    expect(capturedArgs[0]).toBe("+login");
-    expect(capturedArgs[1]).toBe(FAKE_USER);
-    expect(capturedArgs[2]).toBe("+run_app_build");
-    expect(capturedArgs[4]).toBe("+quit");
+    expect(capturedArgs.slice(0, 6)).toEqual([
+      "+@ShutdownOnFailedCommand", "1",
+      "+@NoPromptForPassword", "1",
+      "+login", FAKE_USER,
+    ]);
+    expect(capturedArgs[6]).toBe("+run_app_build");
+    expect(capturedArgs[8]).toBe("+quit");
     // No password or VDF secret ever passed in argv or logs.
     expect(capturedArgs.join(" ")).not.toContain(FAKE_VDF_SECRET);
     expect(logs.join("\n")).not.toContain(FAKE_USER);

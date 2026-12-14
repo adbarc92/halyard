@@ -112,16 +112,15 @@ jobs:
       # Desktop (SteamPipe): materialize base64-encoded Steam Guard config.vdf into
       # steamcmd's config directory with 0600 permissions when STEAM_CONFIG_VDF is set.
       - name: Restore Steam Guard config (Desktop / Steam)
-        if: ${{ needs.setup.outputs.surface == 'desktop' && secrets.STEAM_CONFIG_VDF != '' }}
+        if: ${{ needs.setup.outputs.surface == 'desktop' }}
         env:
           STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
         run: |
+          [ -n "${STEAM_CONFIG_VDF}" ] || exit 0
+          umask 077
           mkdir -p "${HOME}/.steam/steam/config" "${HOME}/Steam/config"
-          chmod 700 "${HOME}/.steam/steam/config" "${HOME}/Steam/config"
           printf '%s' "${STEAM_CONFIG_VDF}" | base64 -d > "${HOME}/.steam/steam/config/config.vdf"
-          chmod 600 "${HOME}/.steam/steam/config/config.vdf"
           cp "${HOME}/.steam/steam/config/config.vdf" "${HOME}/Steam/config/config.vdf"
-          chmod 600 "${HOME}/Steam/config/config.vdf"
 
       - name: Run release
         env:
@@ -151,7 +150,8 @@ jobs:
       - name: Clean Steam Guard config
         if: ${{ always() && needs.setup.outputs.surface == 'desktop' }}
         run: |
-          rm -f "${HOME}/.steam/steam/config/config.vdf" "${HOME}/Steam/config/config.vdf"
+          rm -f "${HOME}/.steam/steam/config/config.vdf" "${HOME}/.steam/steam/config/loginusers.vdf" \
+                "${HOME}/Steam/config/config.vdf" "${HOME}/Steam/config/loginusers.vdf"
 
       # Commits onto main even though this job runs on the pushed tag (detached HEAD),
       # and rebases + retries so a concurrent state push can't clobber it.

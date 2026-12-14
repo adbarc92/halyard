@@ -40,8 +40,8 @@ credential **is** a `SECRET:` ref that resolves to its env var.
 
 > `steam` reads `STEAM_USERNAME` only to pass it to `steamcmd +login`. It never reads a
 > password and never logs the account name. `STEAM_CONFIG_VDF` is the cached Steam Guard login
-> from one interactive `steamcmd` sign-in. The workflow restores it, and Halyard never reads it.
-> `halyard preflight` requires both. See [PROVIDERS.md](PROVIDERS.md#steam--steampipe-steamcmd).
+> from one interactive `steamcmd` sign-in. The workflow restores it, and Halyard never reads its
+> contents beyond a presence check. `halyard preflight` requires both. See [PROVIDERS.md](PROVIDERS.md#steam--steampipe-steamcmd).
 
 > The generic `command` target runs an operator-trusted shell string; any credential it needs
 > is whatever that command reads from the environment. Halyard neither injects nor logs it.

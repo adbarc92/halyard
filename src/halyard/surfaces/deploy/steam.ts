@@ -57,6 +57,9 @@ export function buildAppBuildVdf(opts: {
     `\t\t\t\t"DepotPath" "."`,
     `\t\t\t\t"recursive" "1"`,
     `\t\t\t}`,
+    `\t\t\t"FileExclusion" ".git"`,
+    `\t\t\t"FileExclusion" ".git/*"`,
+    `\t\t\t"FileExclusion" ".env"`,
     `\t\t}`,
     `\t}`,
     `}`,
@@ -107,7 +110,7 @@ export const steamProvider: DeployProvider = {
     .strict(),
 
   async deploy(ctx: ReleaseContext, build: BuildResult, cfg: unknown): Promise<DeployResult> {
-    const { app_id, depot_id, branch, publisher, preview } = cfg as SteamConfig;
+    const { app_id, depot_id, branch, publisher, preview } = steamProvider.configSchema.parse(cfg) as SteamConfig;
 
     const username = tryResolveSecret(SecretRefSchema.parse("SECRET:STEAM_USERNAME"));
     if (!username) {
@@ -139,10 +142,18 @@ export const steamProvider: DeployProvider = {
         }),
       );
 
-      ctx.log(`[desktop] deploy: steamcmd +login <STEAM_USERNAME> +run_app_build ${vdfPath} +quit`);
+      ctx.log(
+        `[desktop] deploy: steamcmd +@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 +login <STEAM_USERNAME> +run_app_build ${vdfPath} +quit`,
+      );
       const command = await ctx.runner.runArgv(
         "steamcmd",
-        ["+login", username, "+run_app_build", vdfPath, "+quit"],
+        [
+          "+@ShutdownOnFailedCommand", "1",
+          "+@NoPromptForPassword", "1",
+          "+login", username,
+          "+run_app_build", vdfPath,
+          "+quit",
+        ],
         { cwd: ctx.workdir },
       );
       const buildId = extractSteamBuildId(command.stdout);
