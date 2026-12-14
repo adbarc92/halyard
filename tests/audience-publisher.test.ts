@@ -21,7 +21,7 @@ import {
 } from "../src/halyard/index.js";
 import { assertOffline, liveVarsSet } from "../scripts/smoke/lap.js";
 
-const SECRET_TOKEN = "aud_live_super_secret_token_99118822";
+const SECRET_TOKEN = "test_fake_audience_token_99118822";
 const INGEST_URL = "https://audience.example.test/api/v1/ingest";
 
 function makeOrg(): OrgConfig {
