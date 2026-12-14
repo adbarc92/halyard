@@ -9,6 +9,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `netlify` web deploy target: `npx --yes netlify-cli deploy --prod --no-build --dir <outputDir>
+  --site <site> --message <commit> --json` (no shell), config `{ target: netlify, site }`,
+  `NETLIFY_AUTH_TOKEN` read from env only, with a preflight check for it and the token wired into
+  the release workflow. `cloudflare_pages` is unchanged.
 - Pinned JSON contract for `halyard status` rows (`tests/contracts/status-row.contract.json`)
   covering all 15 row fields with a realistic sample, guarded by `tests/status-contract.test.ts`
   (pinned SHA-256 + exact key-set and type assertions against `summarizeRelease` and CLI output)
@@ -17,7 +21,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Post-quantum TLS documentation updates in `docs/PQC.md` and `docs/LAUNCH-READINESS.md`:
   reverse-proxy `X25519MLKEM768` recommendation for exposing the loopback-only web console
   (Step D) and deploy/toolchain CLI TLS audit (Step G).
-
 - Auto-release after the first launch, off by default: an app's `release_policy` (stages, soak,
   health thresholds), a per-app first-launch record (`halyard first-launch record`), a `staged`
   release state, `halyard autorelease` (dark → staged → live behind health gates, automatic

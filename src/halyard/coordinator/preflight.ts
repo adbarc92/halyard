@@ -136,6 +136,17 @@ export function assessReadiness(
     });
   }
 
+  // Web deploy (Netlify) — required when web with the netlify target is enabled. The token
+  // is env-only (read by netlify-cli); preflight checks presence, never the value.
+  if (app.surfaces.web?.enabled && app.surfaces.web.deploy.target === "netlify") {
+    items.push({
+      integration: "web-deploy",
+      required: true,
+      configured: has("NETLIFY_AUTH_TOKEN"),
+      detail: "NETLIFY_AUTH_TOKEN",
+    });
+  }
+
   // Deploy providers — the launch gate for the provider registry. For every ENABLED surface
   // that carries a `deploy` block (web, desktop), require that its target is registered AND
   // valid for that surface: `validateDeployConfig` (config-only, offline) parses the block

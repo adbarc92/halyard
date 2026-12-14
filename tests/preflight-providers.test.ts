@@ -89,3 +89,37 @@ describe("preflight: deploy-provider readiness gate", () => {
     );
   });
 });
+
+describe("preflight: netlify web-deploy credential check", () => {
+  const onNetlify = (): AppConfig => {
+    const a = clone(app) as AppConfig;
+    (a.surfaces.web as { deploy: unknown }).deploy = { target: "netlify", site: "aurora-web" };
+    return a;
+  };
+
+  it("requires NETLIFY_AUTH_TOKEN (and not the Cloudflare pair) when web deploys to netlify", () => {
+    const report = assessReadiness(onNetlify(), org, allSet);
+    const items = report.items.filter((i) => i.integration === "web-deploy");
+    expect(items).toHaveLength(1);
+    expect(items[0]!.required).toBe(true);
+    expect(items[0]!.configured).toBe(true);
+    expect(items[0]!.detail).toBe("NETLIFY_AUTH_TOKEN");
+    const deploy = report.items.find((i) => i.integration === "deploy:web")!;
+    expect(deploy.configured).toBe(true);
+    expect(deploy.detail).toMatch(/netlify/);
+  });
+
+  it("a missing NETLIFY_AUTH_TOKEN blocks launch (not ready, names only the env var)", () => {
+    const noToken = (n: string) => (n === "NETLIFY_AUTH_TOKEN" ? undefined : "x");
+    const report = assessReadiness(onNetlify(), org, noToken);
+    const item = report.items.find((i) => i.integration === "web-deploy")!;
+    expect(item.configured).toBe(false);
+    expect(item.detail).toBe("NETLIFY_AUTH_TOKEN");
+    expect(report.ready).toBe(false);
+  });
+
+  it("the cloudflare_pages check is unchanged (still CLOUDFLARE_API_TOKEN + _ACCOUNT_ID)", () => {
+    const item = assessReadiness(app, org, allSet).items.find((i) => i.integration === "web-deploy")!;
+    expect(item.detail).toBe("CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID");
+  });
+});
