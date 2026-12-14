@@ -9,6 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `steam` desktop deploy target (SteamPipe via `steamcmd +run_app_build`). It writes a sanitized
+  `app_build_<app_id>.vdf` to a temp dir that is always removed afterwards, runs `steamcmd` through
+  `runArgv`, and records `steam_app_id` / `steam_build_id`. Releases ship dark: `branch: default` is
+  rejected, so only a human in Steamworks sets a build live. `halyard preflight` requires
+  `STEAM_USERNAME` and `STEAM_CONFIG_VDF` (Steam Guard `config.vdf`) when desktop deploys to Steam.
 - `netlify` web deploy target: `npx --yes netlify-cli deploy --prod --no-build --dir <outputDir>
   --site <site> --message <commit> --json` (no shell), config `{ target: netlify, site }`,
   `NETLIFY_AUTH_TOKEN` read from env only, with a preflight check for it and the token wired into

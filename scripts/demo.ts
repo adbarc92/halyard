@@ -36,6 +36,8 @@ import {
   summarizeRelease,
   listProposals,
   makeGitBackend,
+  setSecretStore,
+  envSecretStore,
 } from "../src/halyard/index.js";
 
 const keep = process.argv.includes("--keep");
@@ -133,7 +135,7 @@ async function main(): Promise<void> {
   // `uploaded`, and from there the flip → live → publicity path is identical.
   //
   // No external CLI is installed here (no wrangler/vercel/flyctl/gh/butler/terraform/
-  // xcrun), so each family runs through a FAKE CommandRunner: exit 0 + canned stdout
+  // xcrun/steamcmd), so each family runs through a FAKE CommandRunner: exit 0 + canned stdout
   // containing a plausible URL. That drives the provider's real code path — it prints
   // the exact argv it would run and parses the URL out of the canned output — without
   // an account, a network call, or anything published. Runtime values still go through
@@ -242,6 +244,14 @@ async function main(): Promise<void> {
       canned: "Pushing to example/demo:win — done.",
     },
     {
+      // Valve's public Spacewar test AppID/depot; the walk installs a placeholder
+      // STEAM_USERNAME below so the provider's fail-closed check passes offline.
+      label: "Steam (desktop) — steamcmd +run_app_build (ships dark, SetLive beta)",
+      surface: "desktop", target: "steam", cli: "steamcmd +login <STEAM_USERNAME> +run_app_build <vdf> +quit",
+      app: desktopApp({ target: "steam", app_id: 480, depot_id: 481, branch: "beta", publisher: "OpenBarclay" }),
+      canned: "Successfully finished appID 480 (BuildID 1000001)",
+    },
+    {
       label: "Generic command (desktop) — operator shell string",
       surface: "desktop", target: "command", cli: "sh -c '<deploy.command>'",
       app: desktopApp({ target: "command", command: "echo packaging installer", url: "https://example.itch.io/demo" }),
@@ -249,6 +259,9 @@ async function main(): Promise<void> {
     },
   ];
 
+  // The steam provider fails closed without a build-account name; give the offline walk a
+  // placeholder (never a real account, never logged) and restore the env store afterwards.
+  setSecretStore({ get: (name) => (name === "STEAM_USERNAME" ? "demo-build-account" : envSecretStore.get(name)) });
   for (let i = 0; i < families.length; i++) {
     const fam = families[i]!;
     step(`${fam.label}`,
@@ -260,6 +273,7 @@ async function main(): Promise<void> {
     });
     console.log(`   → ${fam.surface}/${fam.target}: ${rel.state}  (preview ${rel.external_refs.preview_url || "(none)"})`);
   }
+  setSecretStore(envSecretStore);
 
   console.log(`\n✅ Provider-family walk done — every deploy target exercised offline, no CLI, no account, nothing published.`);
   if (keep) {

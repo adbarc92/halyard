@@ -10,6 +10,7 @@ import { githubPagesProvider } from "./github-pages.js";
 import { itchProvider } from "./itch.js";
 import { awsProvider } from "./aws.js";
 import { netlifyProvider } from "./netlify.js";
+import { steamProvider } from "./steam.js";
 
 /**
  * Deploy-provider registry — the single place that maps a `deploy.target` discriminator to
@@ -32,6 +33,7 @@ const PROVIDERS: readonly DeployProvider[] = [
   itchProvider,
   awsProvider,
   netlifyProvider,
+  steamProvider,
 ];
 
 const REGISTRY: ReadonlyMap<string, DeployProvider> = new Map(

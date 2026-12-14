@@ -11,8 +11,8 @@ Invariant #4: **config holds secret *references* (`SECRET:NAME`), never values.*
 every credential even appears in config — deploy tokens don't. The dividing line:
 
 - **Deploy / build tokens are env-only.** The deploy CLIs (`wrangler`, `vercel`,
-  `netlify-cli`, `flyctl`, `gh`, `butler`, `terraform`) and the EAS toolchain read their
-  token straight from the **environment** at runtime. Halyard never names these in `app.yml`,
+  `netlify-cli`, `flyctl`, `gh`, `butler`, `terraform`, `steamcmd`) and the EAS toolchain read
+  their token straight from the **environment** at runtime. Halyard never names these in `app.yml`,
   never passes them as a flag, and never logs them. The CI workflow injects them from the
   Actions secret store.
 - **Everything else is a `SECRET:NAME` ref in config.** Flag-provider tokens, payments keys,
@@ -36,6 +36,12 @@ credential **is** a `SECRET:` ref that resolves to its env var.
 | `local_dir` | any | none | — | no |
 | `github_releases` | desktop | GitHub token | `GITHUB_TOKEN` / `GH_TOKEN` | no — env-only |
 | `itch` | desktop | itch.io butler key | `BUTLER_API_KEY` | no — env-only |
+| `steam` | desktop | Steam build account name + Steam Guard session | `STEAM_USERNAME`, `STEAM_CONFIG_VDF` (base64 of `steamcmd`'s `config/config.vdf`, decoded into place by the workflow) | no — env-only |
+
+> `steam` reads `STEAM_USERNAME` only to pass it to `steamcmd +login`. It never reads a
+> password and never logs the account name. `STEAM_CONFIG_VDF` is the cached Steam Guard login
+> from one interactive `steamcmd` sign-in. The workflow restores it, and Halyard never reads it.
+> `halyard preflight` requires both. See [PROVIDERS.md](PROVIDERS.md#steam--steampipe-steamcmd).
 
 > The generic `command` target runs an operator-trusted shell string; any credential it needs
 > is whatever that command reads from the environment. Halyard neither injects nor logs it.
