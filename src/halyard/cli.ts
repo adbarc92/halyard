@@ -8,6 +8,7 @@ import type { OrgConfig } from "./config/org-config.schema.js";
 import { discoverAppSlugs } from "./config/discover.js";
 import { assertSupportedBackend, makeBackend } from "./config/backend.js";
 import {
+  flagMissingValue,
   flagValues,
   parseFlags,
   requireFlag,
@@ -223,6 +224,10 @@ async function releaseRun(argv: string[]): Promise<number> {
 async function reconcileRun(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("reconcile", argv);
   if (!flags) return 2;
+  if (flagMissingValue(argv, "app-config")) {
+    console.error("halyard reconcile: --app-config needs a path to an app.yml");
+    return 2;
+  }
   // --app-config names exactly one app, so a catalogue selector alongside it would be ignored.
   if (flags["app-config"] && (flags.apps || flags["apps-dir"])) {
     console.error("halyard reconcile: --app-config names one app; it cannot be combined with --apps or --apps-dir");
@@ -750,6 +755,10 @@ async function firstLaunchCmd(argv: string[]): Promise<number> {
 async function autoReleaseCmd(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("autorelease", argv);
   if (!flags) return 2;
+  if (flagMissingValue(argv, "app-config")) {
+    console.error("halyard autorelease: --app-config needs a path to an app.yml");
+    return 2;
+  }
   if (flags["app-config"] && (flags.apps || flags["apps-dir"])) {
     console.error("halyard autorelease: --app-config names one app; it cannot be combined with --apps or --apps-dir");
     return 2;

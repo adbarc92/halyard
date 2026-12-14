@@ -85,6 +85,19 @@ export function unknownFlagsMessage(command: string, unknown: readonly string[],
   );
 }
 
+/**
+ * True when `--name` appears in `argv` with no usable value — at the end of argv, before another
+ * `--flag`, or as an empty string. Reads the raw tokens, so a value literally named `true` still
+ * counts as a value (parseFlags alone cannot tell it apart from a bare boolean flag).
+ */
+export function flagMissingValue(argv: string[], name: string): boolean {
+  return argv.some((tok, i) => {
+    if (tok !== `--${name}`) return false;
+    const next = argv[i + 1];
+    return next === undefined || next === "" || next.startsWith("--");
+  });
+}
+
 export function requireFlag(flags: Record<string, string>, name: string): string {
   const v = flags[name];
   if (!v) {

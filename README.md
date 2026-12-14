@@ -156,8 +156,10 @@ What the claims above do **not** cover, checked against the code rather than the
 - **App registration is one directory of `<slug>/app.yml` files.** `reconcile`, `maintenance`,
   `triage`, `preflight` and `payments verify` read `apps/` under the working directory unless
   given `--apps-dir <dir>` or an `apps_dir` key in the config; `release run`, `launch create`,
-  `flip` and `reconcile` also take a single `--app-config <path>`, and the web console reads
-  `apps/` only. In a clean checkout the catalogue is the one example app with no release
+  `flip` and `reconcile` also take a single `--app-config <path>`. The web console honors
+  `apps_dir` too, resolved against its config root. `app init` still scaffolds into `./apps`
+  unless given `--apps-dir <dir>`; it ignores `apps_dir`. In a clean checkout the catalogue is
+  the one example app with no release
   records — `reconcile` reports
   `"apps": ["aurora"]` and `"scanned": 0`. Acting across more than one app needs a Pro licence
   or the self-host entitlement.
