@@ -1,8 +1,8 @@
 {
   "repo": "halyard",
   "roadmap": "No roadmap file on main (owner ruling 2026-12-04: \"Graph from open issues and any other documented gaps\"). Sources: open issues #9 and #11; docs/state.md; docs/TEST-PLAN.md; docs/LAUNCH-READINESS.md; README.md Limits; review notes on PRs #14 and #19",
-  "built_from": "d3ceb64",
-  "updated": "2026-12-14",
+  "built_from": "398d8fe",
+  "updated": "2026-12-15",
   "constraints": [
     {
       "id": "K1",
@@ -107,7 +107,8 @@
       "open": [
         "The publisher body and bearer token follow the receiving service's contract; it is not built or verified from this repository"
       ],
-      "note": "No halyard question: settled by the receiving service's own rulings (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md). Stays todo until that work merges"
+      "note": "No halyard question: settled by the receiving service's own rulings (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md). Stays todo until that work merges",
+      "exec_class": "waiting"
     },
     {
       "id": "I11",
@@ -161,7 +162,17 @@
         "The receiving service is not verified from this repository; the done-when is offline only",
         "Which channels use the publisher? The publisher port is called only for owned auto-publish channels, while third-party channels stage a proposal",
         "What is sent for a launch-wide announcement, or for a release with no work item?"
-      ]
+      ],
+      "branch": "feat/audience-publisher",
+      "exec_class": "remote-decision",
+      "decision_card": {
+        "options": {
+          "A": "Approve and merge PR #32 (review-mode announcement publisher, security-audited and CI-green)",
+          "B": "Hold PR #32 until the receiving service contract PR lands"
+        },
+        "default": "A",
+        "blast_radius": "secrets"
+      }
     },
     {
       "id": "R19",
@@ -250,7 +261,16 @@
       "open": [
         "Ready for the owner's go: may an agent change HALYARD_LIVE_PUBLISH (and HALYARD_LIVE_FLAGS) in reconcile.yml from hard-coded on to a repository variable that is off by default?"
       ],
-      "deps": []
+      "deps": [],
+      "exec_class": "remote-decision",
+      "decision_card": {
+        "options": {
+          "A": "Approve and merge PR #34 to make HALYARD_LIVE_PUBLISH and HALYARD_LIVE_FLAGS opt-in repo vars (off by default)",
+          "B": "Keep reconcile.yml hard-coded on and close PR #34"
+        },
+        "default": "A",
+        "blast_radius": "repo"
+      }
     },
     {
       "id": "P-live-flag",
@@ -275,7 +295,9 @@
       "open": [
         "docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow"
       ],
-      "note": "Split from P-live-arm 2026-12-05 (decision 0002, item 2). PR #34 open and CI-green, awaiting owner gate G-live29 merge."
+      "note": "Split from P-live-arm 2026-12-05 (decision 0002, item 2). PR #34 open and CI-green, awaiting owner gate G-live29 merge.",
+      "branch": "chore/reconcile-opt-in-vars",
+      "exec_class": "remote-decision"
     },
     {
       "id": "TPCI",
@@ -363,7 +385,16 @@
       "open": [
         "Which app and surface launch first, and which integrations do they use? Has any go-live step already been done outside this repository? No record here says so"
       ],
-      "note": "Decided 2026-12-05: operations for the first launch run from a private operations directory, not this public repository (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Which app, surface and integrations is still open"
+      "note": "Decided 2026-12-05: operations for the first launch run from a private operations directory, not this public repository (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Which app, surface and integrations is still open",
+      "exec_class": "remote-decision",
+      "decision_card": {
+        "options": {
+          "A": "Pick the lowest-stakes web surface as the first private-ops launch and record its integrations",
+          "B": "Defer the first live launch until a product release is ready"
+        },
+        "default": "A",
+        "blast_radius": "none"
+      }
     },
     {
       "id": "LRHOOK",
@@ -380,6 +411,11 @@
       ],
       "open": [
         "Set HALYARD_APPROVAL_WEBHOOK where the coordinator runs and confirm a test notification reaches your phone"
+      ],
+      "exec_class": "computer-only",
+      "requires_gate": [
+        "web-ui",
+        "external-send"
       ]
     },
     {
@@ -398,6 +434,10 @@
           "hard": true,
           "why": "the 2026-12-05 ruling requires an explicit arm switch before the secrets can be added safely"
         }
+      ],
+      "exec_class": "computer-only",
+      "requires_gate": [
+        "web-ui"
       ]
     },
     {
@@ -435,6 +475,10 @@
       ],
       "open": [
         "Provide the secrets and app config for the chosen surface, keeping both out of this repository"
+      ],
+      "exec_class": "computer-only",
+      "requires_gate": [
+        "web-ui"
       ]
     },
     {
@@ -467,6 +511,10 @@
       ],
       "open": [
         "Run the Rung 3 smoke for each integration the first launch uses, then halyard preflight with probes on; both must pass"
+      ],
+      "exec_class": "computer-only",
+      "requires_gate": [
+        "prod-deploy"
       ]
     },
     {
@@ -485,7 +533,11 @@
       "open": [
         "Flip off to rolled_back, then back on to live#2, with no second announcement: first against the file flag client (no outward effect), then again on the real provider at launch"
       ],
-      "note": "File flag client first: proposed-applied 2026-12-05 (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md). Offline rehearsal against FlagFileClient passed on main @ aeb3f2c (2026-12-14: live -> rolled_back -> live#2 with 0 duplicate announcements); repeat on real flag provider at launch."
+      "note": "File flag client first: proposed-applied 2026-12-05 (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md). Offline rehearsal against FlagFileClient passed on main @ aeb3f2c (2026-12-14: live -> rolled_back -> live#2 with 0 duplicate announcements); repeat on real flag provider at launch.",
+      "exec_class": "computer-only",
+      "requires_gate": [
+        "prod-deploy"
+      ]
     },
     {
       "id": "LRSHIP",
@@ -502,6 +554,10 @@
       ],
       "open": [
         "Run launch create (flag born off), release and launch link until halyard status --release shows the release waiting on the flag flip"
+      ],
+      "exec_class": "computer-only",
+      "requires_gate": [
+        "prod-deploy"
       ]
     },
     {
@@ -545,7 +601,16 @@
       "open": [
         "Does the per-launch go/no-go pass? Ready for the owner's go: flip the production flag once it does"
       ],
-      "note": "Decided 2026-12-05: the production flag is flipped once the per-launch go/no-go passes (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Approval is recorded; the flip itself is the owner's go"
+      "note": "Decided 2026-12-05: the production flag is flipped once the per-launch go/no-go passes (docs/decisions/0002-first-launch-private-ops-armed-publishing.md). Approval is recorded; the flip itself is the owner's go",
+      "exec_class": "remote-decision",
+      "decision_card": {
+        "options": {
+          "A": "Approve per-launch go/no-go and authorize the staged production flag flip",
+          "B": "Hold the production flag flip pending additional checks"
+        },
+        "default": "B",
+        "blast_radius": "prod-deploy"
+      }
     },
     {
       "id": "TPR4",
@@ -567,7 +632,12 @@
       "done_when": "The operator flips the flag on; halyard status shows the release live; owned channels are published or recorded as intended; halyard queue holds the third-party drafts unposted; the flip-off command is ready",
       "verify": "owner smoke: docs/LAUNCH-READINESS.md section 2, then halyard status and halyard queue",
       "undo": "hard",
-      "size": "S"
+      "size": "S",
+      "exec_class": "computer-only",
+      "requires_gate": [
+        "prod-deploy",
+        "external-send"
+      ]
     }
   ]
 }
