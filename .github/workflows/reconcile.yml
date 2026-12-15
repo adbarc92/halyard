@@ -48,17 +48,19 @@ jobs:
           # The mobile approval surface — without this the scheduled loop can't reach
           # your phone (it would silently fall back to the file notifier).
           HALYARD_APPROVAL_WEBHOOK: ${{ secrets.HALYARD_APPROVAL_WEBHOOK }}
-          # Owned-channel auto-publish targets (only used when HALYARD_LIVE_PUBLISH is set).
-          HALYARD_LIVE_PUBLISH: "1"
+          # Owned-channel auto-publish targets (opt-in via repo vars; off by default — decision 0002 / shortlist #29).
+          HALYARD_PUBLISH_ARMED: ${{ vars.HALYARD_PUBLISH_ARMED }}
+          HALYARD_LIVE_PUBLISH: ${{ vars.HALYARD_LIVE_PUBLISH }}
           BLOG_PUBLISH_URL: ${{ secrets.BLOG_PUBLISH_URL }}
           EMAIL_SEND_URL: ${{ secrets.EMAIL_SEND_URL }}
-          # Live flag provider. The reconcile loop must observe flag truth from the same
-          # real provider the human flips, or flag-poll reads the git-backed file client and
-          # never sees the flip (the launch moment). The provider base URL is per-app config
-          # (apps/<slug>/app.yml flags.api_url); only the token is a secret, resolved from
-          # the app's configured api_key_ref (here SECRET:AURORA_FLAG_PROVIDER_KEY). Without
-          # the token (or with api_url unset) chooseFlagClient falls back to the file client.
-          HALYARD_LIVE_FLAGS: "1"
+          # Live flag provider (opt-in via repo var; off by default — decision 0002 / shortlist #29).
+          # The reconcile loop must observe flag truth from the same real provider the human flips,
+          # or flag-poll reads the git-backed file client and never sees the flip (the launch moment).
+          # The provider base URL is per-app config (apps/<slug>/app.yml flags.api_url); only the
+          # token is a secret, resolved from the app's configured api_key_ref (here
+          # SECRET:AURORA_FLAG_PROVIDER_KEY). Without HALYARD_LIVE_FLAGS or the token (or with
+          # api_url unset) chooseFlagClient falls back to the file client.
+          HALYARD_LIVE_FLAGS: ${{ vars.HALYARD_LIVE_FLAGS }}
           AURORA_FLAG_PROVIDER_KEY: ${{ secrets.AURORA_FLAG_PROVIDER_KEY }}
         # No --apps: the CLI discovers every apps/<slug>/app.yml.
         run: npm run halyard -- reconcile
