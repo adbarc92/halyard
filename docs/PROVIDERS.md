@@ -21,7 +21,7 @@ toolchain** (`match` or `eas`), and desktop has an optional pre-deploy **signing
   not a runtime value.
 - **Credentials are env-only, never config.** Deploy tokens are read from the environment at
   runtime by the underlying CLI (`wrangler`, `vercel`, `netlify-cli`, `flyctl`, `gh`, `butler`,
-  `terraform`);
+  `terraform`, `steamcmd`);
   they are never written to config, passed as a flag, or logged (invariant #4). See
   [CREDENTIALS.md](CREDENTIALS.md) for the full env-var matrix.
 - **Third-party social is draft-only (#5); payments are verify-only.** Publicity to owned
@@ -155,6 +155,31 @@ declares the surface(s) it is valid for, and the registry rejects a mismatch at 
     user: example          # itch.io account
     game: aurora               # project slug under that account
     channel: win               # e.g. win / osx / linux
+  ```
+
+## `steam` — SteamPipe (`steamcmd`)
+- **Runs:** writes a SteamPipe `app_build_<app_id>.vdf` into a fresh temp dir, then `steamcmd +login <STEAM_USERNAME> +run_app_build <vdf> +quit` (via `runArgv`, no shell). The VDF maps the whole build output into one depot (`LocalPath "*"`, `DepotPath "."`, recursive) and its `Desc` is `[<publisher>] <app name> v<version> (<commit>)`. Every value written into the VDF is stripped of quotes and control characters and has backslashes normalized to `/`, so a value cannot add a VDF line. The temp dir is always removed, even when `steamcmd` fails or throws. `previewUrl` is `https://partner.steamgames.com/apps/builds/<app_id>`. On success the provider records `steam_app_id`, plus `steam_build_id` when `steamcmd` prints a `BuildID`.
+- **Valid for:** desktop.
+- **Env at runtime:** `STEAM_USERNAME` (the Steam build account name) and `STEAM_CONFIG_VDF` (see below). With no `STEAM_USERNAME`, the deploy fails closed and does not run `steamcmd`. The provider never reads a password. Logs show the literal placeholder `<STEAM_USERNAME>`, not the account name.
+- **Config:**
+  ```yaml
+  deploy:
+    target: steam
+    app_id: 480                # Steamworks AppID (480/481 = Valve's public Spacewar test app)
+    depot_id: 481              # the depot the build output is uploaded to
+    branch: beta               # optional; a non-default beta branch to SetLive on
+    publisher: OpenBarclay     # optional; prefixes the build description
+    preview: false             # optional; true = SteamPipe preview build (no upload)
+  ```
+- **Steam Guard in CI (`STEAM_CONFIG_VDF`):** a build account with Steam Guard cannot answer a 2FA prompt in CI. Log in once interactively with `steamcmd +login <account>`, finish the Steam Guard challenge, then base64-encode the resulting `config/config.vdf` and store it as the `STEAM_CONFIG_VDF` Actions secret. The release workflow decodes it into `steamcmd`'s `config/` directory before the deploy step, so `+login <account>` reuses the cached session without a password. Halyard reads only `STEAM_USERNAME`; it never reads, writes, passes or logs the `config.vdf` contents. Use a dedicated build account that has only the build permissions it needs. When Steam expires the session, repeat the interactive login to refresh the secret.
+- **Dark-release invariant:** the provider never sets the live `default` branch. The schema rejects `branch: default` in any letter case. With `branch` omitted, `SetLive` stays empty and the build lands in the Steamworks build list without going live on any branch. A human promotes the build to `default` in Steamworks, which is the Steam equivalent of the flag flip (invariant #2).
+- **Announcements:** pair the release with a `steam_news` third-party channel for Steam Events & Announcements. Halyard drafts and stages the post; a human publishes it in Steamworks (invariant #5: third-party channels never auto-publish):
+  ```yaml
+  # halyard.config.yml → channels
+  steam_news:
+    class: third_party
+    gate: human                # the post button stays a human action
+    publish: { type: manual }
   ```
 
 ## `command` (desktop)

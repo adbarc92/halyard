@@ -62,6 +62,22 @@ describe("preflight: deploy-provider readiness gate", () => {
     expect(item!.detail).toMatch(/github_releases/);
   });
 
+  it("adds a required desktop-deploy row for the steam target, gated on both Steam secrets", () => {
+    const steam = clone(app) as AppConfig;
+    steam.surfaces.desktop!.enabled = true;
+    (steam.surfaces.desktop as unknown as { deploy: unknown }).deploy = { target: "steam", app_id: 480, depot_id: 481 };
+    const row = (get: (n: string) => string | undefined) =>
+      assessReadiness(steam, org, get).items.find((i) => i.integration === "desktop-deploy");
+
+    expect(row(allSet)).toMatchObject({ required: true, configured: true, detail: "STEAM_USERNAME + STEAM_CONFIG_VDF" });
+    expect(row((n) => (n === "STEAM_CONFIG_VDF" ? undefined : "x"))!.configured).toBe(false);
+    expect(row((n) => (n === "STEAM_USERNAME" ? "" : "x"))!.configured).toBe(false);
+    // Non-steam desktop targets get no Steam row.
+    const gh = clone(app) as AppConfig;
+    gh.surfaces.desktop!.enabled = true;
+    expect(assessReadiness(gh, org, allSet).items.find((i) => i.integration === "desktop-deploy")).toBeUndefined();
+  });
+
   it("drops the deploy:web item when web is disabled", () => {
     const noWeb = clone(app) as AppConfig;
     noWeb.surfaces.web!.enabled = false;

@@ -109,6 +109,19 @@ jobs:
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
 
+      # Desktop (SteamPipe): materialize base64-encoded Steam Guard config.vdf into
+      # steamcmd's config directory with 0600 permissions when STEAM_CONFIG_VDF is set.
+      - name: Restore Steam Guard config (Desktop / Steam)
+        if: ${{ needs.setup.outputs.surface == 'desktop' }}
+        env:
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+        run: |
+          [ -n "${STEAM_CONFIG_VDF}" ] || exit 0
+          umask 077
+          mkdir -p "${HOME}/.steam/steam/config" "${HOME}/Steam/config"
+          printf '%s' "${STEAM_CONFIG_VDF}" | base64 -d > "${HOME}/.steam/steam/config/config.vdf"
+          cp "${HOME}/.steam/steam/config/config.vdf" "${HOME}/Steam/config/config.vdf"
+
       - name: Run release
         env:
           # Web deploy creds (Cloudflare) — resolved from secrets, never config.
@@ -116,6 +129,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Web deploy creds (Netlify) — read by netlify-cli from env, never config or argv.
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          # Desktop deploy creds (SteamPipe) — username via env; session via restored config.vdf.
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
           # iOS signing + upload creds — resolved from secrets, never config.
           MATCH_REPO: ${{ secrets.MATCH_REPO }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
@@ -131,6 +146,12 @@ jobs:
             --surface "${{ needs.setup.outputs.surface }}" \
             --version "${{ needs.setup.outputs.version }}" \
             --commit "${GITHUB_SHA}"
+
+      - name: Clean Steam Guard config
+        if: ${{ always() && needs.setup.outputs.surface == 'desktop' }}
+        run: |
+          rm -f "${HOME}/.steam/steam/config/config.vdf" "${HOME}/.steam/steam/config/loginusers.vdf" \
+                "${HOME}/Steam/config/config.vdf" "${HOME}/Steam/config/loginusers.vdf"
 
       # Commits onto main even though this job runs on the pushed tag (detached HEAD),
       # and rebases + retries so a concurrent state push can't clobber it.

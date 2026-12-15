@@ -15,6 +15,7 @@ export { DesktopSurfaceAdapter } from "./desktop.js";
 // The pluggable provider/toolchain/signing seam (a target/toolchain = its own module).
 export type { DeployProvider } from "./deploy/provider.js";
 export { getDeployProvider, validateDeployConfig, deployTargets } from "./deploy/registry.js";
+export { buildAppBuildVdf, extractSteamBuildId } from "./deploy/steam.js";
 export type { MobileToolchain } from "./mobile/toolchain.js";
 export { getMobileToolchain, mobileToolchains } from "./mobile/registry.js";
 export type { SigningStep } from "./signing/index.js";

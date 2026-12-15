@@ -147,6 +147,17 @@ export function assessReadiness(
     });
   }
 
+  // Desktop deploy (Steam) — required when desktop ships via SteamPipe: steamcmd needs the
+  // build account name and the pre-seeded Steam Guard config.vdf (no password, no 2FA prompt).
+  if (app.surfaces.desktop?.enabled && app.surfaces.desktop.deploy.target === "steam") {
+    items.push({
+      integration: "desktop-deploy",
+      required: true,
+      configured: has("STEAM_USERNAME") && has("STEAM_CONFIG_VDF"),
+      detail: "STEAM_USERNAME + STEAM_CONFIG_VDF",
+    });
+  }
+
   // Deploy providers — the launch gate for the provider registry. For every ENABLED surface
   // that carries a `deploy` block (web, desktop), require that its target is registered AND
   // valid for that surface: `validateDeployConfig` (config-only, offline) parses the block

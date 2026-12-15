@@ -330,7 +330,8 @@ another. Supported today:
 - **Web:** `cloudflare_pages` (wrangler), `vercel`, `netlify` (netlify-cli), `fly` (flyctl),
   `github_pages` (gh), `aws` (terraform), the generic `command` escape-hatch, and `local_dir`
   (local verify).
-- **Desktop:** `github_releases` (gh), `itch` (butler), `command`, and `local_dir`.
+- **Desktop:** `github_releases` (gh), `itch` (butler), `steam` (SteamPipe `steamcmd`; ships
+  dark, never sets the `default` branch live), `command`, and `local_dir`.
 - **Mobile toolchain** (`surfaces.<ios|android>.toolchain`): `match` (fastlane, default) or
   `eas` (Expo Application Services).
 - **Desktop signing** (`surfaces.desktop.signing`, off by default): macOS Developer ID
