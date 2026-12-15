@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   loadOrgConfig,
@@ -54,11 +55,31 @@ export function chooseFlagClient(apps: AppConfig[], stateDir: string, now: Clock
   return makeFlagClient(apps, stateDir, now);
 }
 
-/** Load org + apps from a single root. Never throws — failure becomes a degraded result. */
+/**
+ * True when `dir` exists and is a directory. Kept local rather than importing the library's
+ * `isExistingDir`: the console runs against halyard's built `dist/`, which `web:test` does not rebuild.
+ */
+function isDirectory(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Load org + apps from a single root. Never throws — failure becomes a degraded result. A
+ * configured `apps_dir` (resolved against the root, as the CLI resolves it against the config
+ * file's directory) must exist: a typo'd or unmounted catalogue degrades the console instead of
+ * showing zero apps as if that were the truth. The default `<root>/apps` may be absent.
+ */
 export function loadProject(root: string, now: Clock = systemClock): Project {
   try {
     const org = loadOrgConfig(join(root, "halyard.config.yml"));
     const appsDir = org.apps_dir ? resolve(root, org.apps_dir) : join(root, "apps");
+    if (org.apps_dir && !isDirectory(appsDir)) {
+      return { ok: false, root, error: `configured apps_dir does not exist: ${appsDir}` };
+    }
     const slugs = discoverAppSlugs(appsDir);
     const apps = slugs.map((slug) => loadAppConfig(join(appsDir, slug, "app.yml")));
     const stateDir = resolve(root, org.coordinator.state_dir);

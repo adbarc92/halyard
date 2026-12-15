@@ -23,11 +23,13 @@ export interface CommandRunner {
    *  shell features like `&&`). Only ever pass operator-trusted config here. */
   run(command: string, opts: { cwd: string; env?: Record<string, string> }): Promise<CommandResult>;
   /** Run a program with an explicit argv and NO shell — use this whenever any argument is
-   *  a runtime value (commit ref, project name) so it can't be interpreted as shell. */
+   *  a runtime value (commit ref, project name) so it can't be interpreted as shell. `env` is
+   *  merged over the parent environment, unless `replaceEnv` is true: then `env` is the child's
+   *  entire environment, so a third-party CLI sees only what it was handed. */
   runArgv(
     file: string,
     args: string[],
-    opts: { cwd: string; env?: Record<string, string> },
+    opts: { cwd: string; env?: Record<string, string>; replaceEnv?: boolean },
   ): Promise<CommandResult>;
 }
 

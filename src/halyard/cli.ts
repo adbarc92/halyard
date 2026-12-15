@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadAppConfig, loadOrgConfig } from "./config/loader.js";
 import type { AppConfig } from "./config/app-config.schema.js";
 import type { OrgConfig } from "./config/org-config.schema.js";
-import { discoverAppSlugs } from "./config/discover.js";
+import { discoverAppSlugs, isExistingDir, resolveAppsDir } from "./config/discover.js";
 import { assertSupportedBackend, makeBackend } from "./config/backend.js";
 import {
   flagMissingValue,
@@ -106,46 +106,77 @@ export const COMMAND_FLAGS = {
   autorelease: [...APPS_FLAGS, "app-config", ...STATE_FLAGS],
 } as const satisfies Record<string, readonly string[]>;
 
+/** The accepted flags that take no value; every other accepted flag requires one. */
+const BOOLEAN_FLAGS = new Set<string>(["force", "stuck", "all"]);
+
 /**
- * Parse `argv` for `command`, or — if it carries a flag the command doesn't accept, or a token
- * that is neither a flag nor a flag's value — print what was rejected and the accepted set to
- * stderr and return null (the caller exits 2).
+ * Parse `argv` for `command`, or — if it carries a flag the command doesn't accept, a token
+ * that is neither a flag nor a flag's value, or a value flag with no usable value — print what
+ * was rejected to stderr and return null (the caller exits 2 before reading or writing anything).
  */
 function parseCommandFlags(command: keyof typeof COMMAND_FLAGS, argv: string[]): Record<string, string> | null {
   const flags = parseFlags(argv);
-  const accepted = COMMAND_FLAGS[command];
+  const accepted: readonly string[] = COMMAND_FLAGS[command];
   const stray = strayPositionals(argv);
   const unknown = unknownFlags(flags, accepted);
+  // parseFlags reads a value flag given no value (at the end, before another --flag) as the
+  // boolean "true", so `--apps-dir` alone would otherwise point at a directory named `true`.
+  const valueless = accepted.filter((flag) => !BOOLEAN_FLAGS.has(flag) && flagMissingValue(argv, flag));
   if (stray.length > 0) console.error(strayPositionalsMessage(command, stray, accepted));
   if (unknown.length > 0) console.error(unknownFlagsMessage(command, unknown, accepted));
-  return stray.length > 0 || unknown.length > 0 ? null : flags;
+  for (const flag of valueless) console.error(`halyard ${command}: --${flag} requires a value`);
+  return stray.length > 0 || unknown.length > 0 || valueless.length > 0 ? null : flags;
 }
 
 /**
- * The app catalogue directory: --apps-dir, else the config's `apps_dir`, else `apps` — each
- * resolved against the working directory.
+ * The app catalogue directory (see resolveAppsDir): --apps-dir against the working directory,
+ * else the config's `apps_dir` against the config file's directory, else `./apps`.
  */
-function appsDirFor(flags: Record<string, string>, org: OrgConfig): string {
-  return resolve(flags["apps-dir"] ?? org.apps_dir ?? "apps");
+function appsDirFor(flags: Record<string, string>, configPath: string, org: OrgConfig): string {
+  return resolveAppsDir(configPath, org, flags["apps-dir"]).dir;
 }
 
 /** One app's config path: --app-config, else <apps dir>/<slug>/app.yml. */
-function appConfigPathFor(flags: Record<string, string>, org: OrgConfig, slug: string): string {
-  return resolve(flags["app-config"] ?? join(appsDirFor(flags, org), slug, "app.yml"));
+function appConfigPathFor(flags: Record<string, string>, configPath: string, org: OrgConfig, slug: string): string {
+  return resolve(flags["app-config"] ?? join(appsDirFor(flags, configPath, org), slug, "app.yml"));
 }
 
 /**
  * Apps to operate on: the explicit --apps list, or every discovered <apps dir>/<slug>/app.yml.
- * The apps dir (see appsDirFor) is the route to a catalogue kept outside the shipped tree.
+ * The apps dir (see appsDirFor) is the route to a catalogue kept outside the shipped tree. A
+ * chosen apps dir (--apps-dir or the config's `apps_dir`) that does not exist is named on stderr
+ * and yields null — the caller exits 2 before touching state — instead of an empty sweep that
+ * passes green. The default `./apps` stays lenient: a fresh project may have none yet.
  */
-function loadApps(flags: Record<string, string>, org: OrgConfig): AppConfig[] {
-  const appsDir = appsDirFor(flags, org);
-  const explicit = (flags.apps ?? "")
+function loadApps(
+  command: keyof typeof COMMAND_FLAGS,
+  flags: Record<string, string>,
+  configPath: string,
+  org: OrgConfig,
+): AppConfig[] | null {
+  const { dir, explicit } = resolveAppsDir(configPath, org, flags["apps-dir"]);
+  if (explicit && !isExistingDir(dir)) {
+    const source = flags["apps-dir"] ? "--apps-dir" : `apps_dir in ${configPath}`;
+    console.error(`halyard ${command}: apps directory not found: ${dir} (from ${source})`);
+    return null;
+  }
+  const listed = (flags.apps ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const slugs = explicit.length > 0 ? explicit : discoverAppSlugs(appsDir);
-  return slugs.map((slug) => loadAppConfig(resolve(appsDir, slug, "app.yml")));
+  const slugs = listed.length > 0 ? listed : discoverAppSlugs(dir);
+  return slugs.map((slug) => loadAppConfig(resolve(dir, slug, "app.yml")));
+}
+
+/**
+ * With both --app and --app-config, the file must configure the app --app names — otherwise the
+ * command would act on one app's config under another app's slug. A mismatch names both slugs on
+ * stderr and returns false (the caller exits 2 before creating any state or running a build).
+ */
+function appConfigMatches(command: keyof typeof COMMAND_FLAGS, slug: string, app: AppConfig): boolean {
+  if (app.app.slug === slug) return true;
+  console.error(`halyard ${command}: --app ${slug} does not match --app-config, which configures app "${app.app.slug}"`);
+  return false;
 }
 
 /**
@@ -168,8 +199,10 @@ async function releaseRun(argv: string[]): Promise<number> {
   const version = requireFlag(flags, "version");
   const commit = flags.commit ?? "unknown";
 
-  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
-  const app = loadAppConfig(appConfigPathFor(flags, org, appSlug));
+  const configPath = resolve(flags.config ?? "halyard.config.yml");
+  const org = loadOrgConfig(configPath);
+  const app = loadAppConfig(appConfigPathFor(flags, configPath, org, appSlug));
+  if (flags["app-config"] && !appConfigMatches("release run", appSlug, app)) return 2;
 
   // Validate the tag-derived inputs before they touch the filesystem / any command — a
   // malformed version or commit (e.g. from a hand-pushed tag) fails loudly here.
@@ -224,20 +257,20 @@ async function releaseRun(argv: string[]): Promise<number> {
 async function reconcileRun(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("reconcile", argv);
   if (!flags) return 2;
-  if (flagMissingValue(argv, "app-config")) {
-    console.error("halyard reconcile: --app-config needs a path to an app.yml");
-    return 2;
-  }
   // --app-config names exactly one app, so a catalogue selector alongside it would be ignored.
   if (flags["app-config"] && (flags.apps || flags["apps-dir"])) {
     console.error("halyard reconcile: --app-config names one app; it cannot be combined with --apps or --apps-dir");
     return 2;
   }
-  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  const configPath = resolve(flags.config ?? "halyard.config.yml");
+  const org = loadOrgConfig(configPath);
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const canonDir = resolve(org.drafting.voice_canon);
   const backend = makeBackend(org, { stateDir, canonDir });
-  const apps = flags["app-config"] ? [loadAppConfig(resolve(flags["app-config"]))] : loadApps(flags, org);
+  const apps = flags["app-config"]
+    ? [loadAppConfig(resolve(flags["app-config"]))]
+    : loadApps("reconcile", flags, configPath, org);
+  if (!apps) return 2;
   const now = () => new Date().toISOString();
 
   const r = await runFullReconcile({ org, apps, backend, stateDir, canonDir, now, log: (m) => console.error(m) });
@@ -273,11 +306,13 @@ async function reconcileRun(argv: string[]): Promise<number> {
 async function triageCmd(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("triage", argv);
   if (!flags) return 2;
-  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  const configPath = resolve(flags.config ?? "halyard.config.yml");
+  const org = loadOrgConfig(configPath);
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
   const now = () => new Date().toISOString();
-  const apps = loadApps(flags, org);
+  const apps = loadApps("triage", flags, configPath, org);
+  if (!apps) return 2;
   gateMultiApp(apps); // acts across apps → Pro for >1
 
   const notifier: Notifier = makeNotifier(org, stateDir, now);
@@ -297,11 +332,13 @@ function chooseNarrativeDrafter(org: ReturnType<typeof loadOrgConfig>): Narrativ
 async function maintenanceCmd(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("maintenance", argv);
   if (!flags) return 2;
-  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  const configPath = resolve(flags.config ?? "halyard.config.yml");
+  const org = loadOrgConfig(configPath);
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
   const now = () => new Date().toISOString();
-  const apps = loadApps(flags, org);
+  const apps = loadApps("maintenance", flags, configPath, org);
+  if (!apps) return 2;
   gateMultiApp(apps); // acts across apps → Pro for >1
 
   const notifier = makeNotifier(org, stateDir, now);
@@ -425,9 +462,11 @@ async function paymentsCmd(argv: string[]): Promise<number> {
   }
   const flags = parseCommandFlags("payments verify", rest);
   if (!flags) return 2;
-  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  const configPath = resolve(flags.config ?? "halyard.config.yml");
+  const org = loadOrgConfig(configPath);
   assertSupportedBackend(org);
-  const apps = loadApps(flags, org);
+  const apps = loadApps("payments verify", flags, configPath, org);
+  if (!apps) return 2;
 
   let anyFail = false;
   const report = [];
@@ -446,15 +485,22 @@ async function paymentsCmd(argv: string[]): Promise<number> {
  * per third-party integration (approval surface, flags, monitoring, payments, stores, web
  * deploy), whether it is *required*, *configured* (its secrets resolve), and — for the cheap,
  * safe ones (flags, payments) — *reachable* (the key actually authenticates). Exits non-zero
- * if any app isn't ready, so it can gate a go-live. `--probe off` skips the live network
- * checks (config-only, offline).
+ * if any app isn't ready, so it can gate a go-live — including when it found no apps to check,
+ * since an empty report proves nothing. `--probe off` skips the live network checks
+ * (config-only, offline).
  */
 async function preflightCmd(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("preflight", argv);
   if (!flags) return 2;
-  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  const configPath = resolve(flags.config ?? "halyard.config.yml");
+  const org = loadOrgConfig(configPath);
   assertSupportedBackend(org);
-  const apps = loadApps(flags, org);
+  const apps = loadApps("preflight", flags, configPath, org);
+  if (!apps) return 2;
+  if (apps.length === 0) {
+    console.error("halyard preflight: no apps found to check");
+    return 1;
+  }
   const probe = flags.probe !== "off";
 
   let allReady = true;
@@ -567,7 +613,8 @@ async function launchCmd(argv: string[]): Promise<number> {
     const appSlug = requireFlag(flags, "app");
     const feature = requireFlag(flags, "feature");
     const title = requireFlag(flags, "title");
-    const app = loadAppConfig(appConfigPathFor(flags, org, appSlug));
+    const app = loadAppConfig(appConfigPathFor(flags, orgConfigPath, org, appSlug));
+    if (flags["app-config"] && !appConfigMatches("launch create", appSlug, app)) return 2;
     const flag = flagKeyFor(app.flags.naming, app.app.slug, feature);
     const workItems = flagValues(rest, "work-item").map(parseWorkItem);
 
@@ -633,11 +680,17 @@ async function flipCmd(argv: string[]): Promise<number> {
   const state = requireFlag(flags, "state"); // on | off
   if (state !== "on" && state !== "off") throw new Error('--state must be "on" or "off"');
 
-  // --app selects the live provider's config (base URL + token ref); without it the flip
-  // targets the git-backed file client (the local default).
-  const appsForFlip = flags.app
-    ? [loadAppConfig(appConfigPathFor(flags, org, flags.app))]
-    : [];
+  // --app-config / --app select the live provider's config (base URL + token ref); with neither,
+  // the flip targets the git-backed file client (the local default). A given --app-config is
+  // always loaded, so a bad or missing file fails loudly instead of silently flipping locally.
+  const appsForFlip: AppConfig[] = [];
+  if (flags["app-config"]) {
+    const app = loadAppConfig(resolve(flags["app-config"]));
+    if (flags.app && !appConfigMatches("flip", flags.app, app)) return 2;
+    appsForFlip.push(app);
+  } else if (flags.app) {
+    appsForFlip.push(loadAppConfig(appConfigPathFor(flags, orgConfigPath, org, flags.app)));
+  }
 
   // The human gate. Flipping the flag is the launch moment; the next reconcile projects
   // it to `live` (or `rolled_back`). The system never flips a flag on its own.
@@ -706,10 +759,15 @@ async function appInitCmd(argv: string[]): Promise<number> {
   // the default `apps/` dir (no custom --apps-dir), and pass that dir so a config `apps_dir` key
   // doesn't send preflight looking elsewhere. preflight exits non-zero until the secrets above
   // are present — that's expected on a fresh scaffold, so its code is informational here and NOT
-  // propagated as this command's exit code (the scaffold itself succeeded).
+  // propagated as this command's exit code (the scaffold itself succeeded). For the same reason a
+  // preflight that cannot run at all (e.g. no halyard.config.yml here yet) is reported, not thrown.
   if (!flags["apps-dir"]) {
     console.error(`\nReadiness so far (halyard preflight --probe off):`);
-    await preflightCmd(["--apps", result.slug, "--apps-dir", appsDir, "--probe", "off"]);
+    try {
+      await preflightCmd(["--apps", result.slug, "--apps-dir", appsDir, "--probe", "off"]);
+    } catch (err) {
+      console.error(`readiness check skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
   } else {
     console.error(`\nRun \`halyard preflight --probe off\` to see the config-only readiness worklist.`);
   }
@@ -755,22 +813,22 @@ async function firstLaunchCmd(argv: string[]): Promise<number> {
 async function autoReleaseCmd(argv: string[]): Promise<number> {
   const flags = parseCommandFlags("autorelease", argv);
   if (!flags) return 2;
-  if (flagMissingValue(argv, "app-config")) {
-    console.error("halyard autorelease: --app-config needs a path to an app.yml");
-    return 2;
-  }
   if (flags["app-config"] && (flags.apps || flags["apps-dir"])) {
     console.error("halyard autorelease: --app-config names one app; it cannot be combined with --apps or --apps-dir");
     return 2;
   }
-  const org = loadOrgConfig(resolve(flags.config ?? "halyard.config.yml"));
+  const configPath = resolve(flags.config ?? "halyard.config.yml");
+  const org = loadOrgConfig(configPath);
   if (org.coordinator.backend !== "git") {
     console.error("halyard autorelease: supported on the git backend only");
     return 2;
   }
   const stateDir = resolve(flags["state-dir"] ?? org.coordinator.state_dir);
   const backend = makeBackend(org, { stateDir });
-  const apps = flags["app-config"] ? [loadAppConfig(resolve(flags["app-config"]))] : loadApps(flags, org);
+  const apps = flags["app-config"]
+    ? [loadAppConfig(resolve(flags["app-config"]))]
+    : loadApps("autorelease", flags, configPath, org);
+  if (!apps) return 2;
   gateMultiApp(apps);
   const now = () => new Date().toISOString();
   const log = (m: string) => console.error(m);

@@ -284,9 +284,11 @@ halyard autorelease [--apps <slug,slug>] [--apps-dir <dir>] [--app-config <path>
   The usual setup is to run halyard from an ops directory holding `halyard.config.yml`, `apps/`
   and `state/`. A caller that cannot choose its working directory passes `--config <path>` and
   either `--apps-dir <dir>` or a top-level `apps_dir: <dir>` key in that config file (or
-  `reconcile --app-config <path>` for one app). The apps directory is `--apps-dir` if given, else
-  the config's `apps_dir`, else `apps`. A relative path resolves against the working directory,
-  like `coordinator.state_dir`, so such a caller should give absolute paths. `apps_dir` also sets the default `--app-config` path
+  `reconcile --app-config <path>` for one app). The apps directory is `--apps-dir` if given
+  (resolved against the working directory), else the config's `apps_dir` (resolved against the
+  config file's directory, matching the web console), else `apps`. An explicitly chosen apps
+  directory that does not exist exits 2 naming the path before touching state, and `preflight`
+  exits non-zero if zero apps are found. `apps_dir` also sets the default `--app-config` path
   (`<apps dir>/<slug>/app.yml`) for `release run`, `launch create` and `flip`.
 - `release run` exits non-zero on a dead release; `reconcile`/`maintenance` exit non-zero
   (and emit `::warning::` annotations) if any poller/provider errored. A `maintenance`

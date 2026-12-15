@@ -2,7 +2,7 @@
 
 // Config (M0)
 export * from "./config/loader.js";
-export { discoverAppSlugs } from "./config/discover.js";
+export { discoverAppSlugs, isExistingDir, resolveAppsDir } from "./config/discover.js";
 export { assertSupportedBackend, makeBackend } from "./config/backend.js";
 export * from "./config/org-config.schema.js";
 export * from "./config/app-config.schema.js";

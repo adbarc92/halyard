@@ -26,7 +26,7 @@ Not in source but in scope:
 | # | What | Algorithm today | Threat | Who controls it |
 |---|---|---|---|---|
 | 6 | Outbound TLS from Halyard's Node process (ASC, Play, flag providers, Sentry, payments, Anthropic) | Hybrid `X25519MLKEM768` on Node 24 in CI (OpenSSL 3.5+); classical X25519 on Node 20/22 | Harvest now | Halyard runtime + each server |
-| 7 | Deploy and toolchain CLIs (`wrangler`, `vercel`, `eas`, `gh`, `flyctl`, `terraform`, `butler`, `fastlane`, `notarytool`) | Each CLI's own TLS stack (see [Deploy CLI TLS audit](#deploy-cli-tls-audit-step-g)) | Harvest now | Each vendor; Node-based CLIs follow the runner's Node 24 |
+| 7 | Deploy and toolchain CLIs (`wrangler`, `vercel`, `netlify-cli`, `eas`, `gh`, `flyctl`, `terraform`, `butler`, `fastlane`, `notarytool`) | Each CLI's own TLS stack (see [Deploy CLI TLS audit](#deploy-cli-tls-audit-step-g)) | Harvest now | Each vendor; Node-based CLIs follow the runner's Node 24 |
 | 8 | Web console inbound TLS | Whatever the operator's reverse proxy negotiates (the console binds loopback); `X25519MLKEM768` proxy documented in [LAUNCH-READINESS](LAUNCH-READINESS.md) | Harvest now | The operator |
 | 9 | Code signing: macOS Developer ID notarization, Windows Authenticode | RSA / ECDSA certificates | Forgery | Apple, the certificate authority |
 | 10 | fastlane match certificate repo | AES-256 with a password | None (symmetric) | Halyard operator |
@@ -55,6 +55,7 @@ Checked against `.github/workflows/release.yml` (which pins `node-version: "24"`
 |---|---|---|---|---|
 | `wrangler` | `cloudflare_pages` | Fetched on demand via `npx --yes wrangler` | Runner's Node (`node-version: "24"`, OpenSSL 3.5+) | **Offers hybrid TLS** in CI via Node 24 (`tls.DEFAULT_ECDH_CURVE === "auto"`). |
 | `vercel` | `vercel` | Not installed by `release.yml` (operator installs) | Runner's Node | **Offers hybrid TLS** when run under Node 24+ (OpenSSL 3.5+). |
+| `netlify-cli` | `netlify` | Fetched on demand via `npx --yes netlify-cli` | Runner's Node (`node-version: "24"`, OpenSSL 3.5+) | **Offers hybrid TLS** in CI via Node 24 (`tls.DEFAULT_ECDH_CURVE === "auto"`). |
 | `eas` (`eas-cli`) | `eas` (mobile) | Not installed by `release.yml` (operator installs) | Runner's Node | **Offers hybrid TLS** when run under Node 24+ (OpenSSL 3.5+). |
 | `gh` | `github_pages`, `github_releases` | Pre-installed on GitHub-hosted runners | Go `crypto/tls` | **Offers hybrid TLS** when built with Go 1.24+ (enabled by default in Go 1.24). Verify on a runner with `gh --version` and `go version -m "$(command -v gh)" \| grep '^go'`. |
 | `flyctl` | `fly` | Not installed by `release.yml` (operator installs) | Go `crypto/tls` | **Offers hybrid TLS** on builds compiled with Go 1.24+ (verify with `flyctl version` / `go version -m`). |
