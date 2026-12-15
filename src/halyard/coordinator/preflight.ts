@@ -42,9 +42,10 @@ export function assessReadiness(
   org: OrgConfig,
   get: (name: string) => string | undefined,
 ): ReadinessReport {
+  // A whitespace-only value is as unusable as a missing one (e.g. a blank line from a secret store).
   const has = (name: string) => {
     const v = get(name);
-    return v !== undefined && v !== "";
+    return v !== undefined && v.trim() !== "";
   };
   const items: ReadinessItem[] = [];
 

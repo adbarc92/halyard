@@ -69,6 +69,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Hardened `netlify` deploy provider, preflight, and `apps_dir` / CLI flag handling:
+  - Missing explicit `--apps-dir` or configured `apps_dir` now exits 2 naming the path (and degrades
+    the web console with `ok: false`) instead of silently scanning zero apps; `halyard preflight`
+    exits 1 when zero apps are found.
+  - Relative `apps_dir` in `halyard.config.yml` now resolves consistently against the config file's
+    directory in both the CLI (`resolveAppsDir`) and the web console, and whitespace-only `apps_dir`
+    is rejected at config load.
+  - `halyard flip --app-config <path>` now loads the config even without `--app`; mismatched `--app`
+    and `--app-config` slugs exit 2 on `flip`, `release run`, and `launch create`.
+  - Value flags across all CLI commands exit 2 before touching state when given without a value or
+    as `""` (only `--force`, `--stuck`, and `--all` are booleans); `app init` no longer crashes if
+    no `halyard.config.yml` exists yet during its informational readiness check.
+  - `netlify` deploy isolates its child process environment via `runArgv(..., { replaceEnv: true })`
+    so sibling vendor and npm auth secrets are never exposed to `npx netlify-cli`; validates `site`
+    as a slug/UUID, escapes control characters in logs, tolerates braces in log lines when parsing
+    `--json` output, validates extracted URLs (`https://`, `.netlify.app` host for `deploy_url` and
+    fallback), and rejects whitespace-only secrets in preflight. Documented `netlify-cli` in
+    `docs/PQC.md`.
 - The web console honors the config's `apps_dir` (resolved against the config root, like
   `coordinator.state_dir`), where before it read `apps/` only. `app init` still scaffolds into
   `./apps` unless given `--apps-dir`. Covered by `web/tests/project-apps-dir.test.ts`.

@@ -111,9 +111,12 @@ export const OrgConfigSchema = z
   .object({
     version: z.literal(1),
     org: z.object({ name: z.string().min(1) }).strict(),
-    // Where the app catalogue (<apps_dir>/<slug>/app.yml) lives. Optional: absent means `apps`.
-    // Resolved against the working directory, like coordinator.state_dir; --apps-dir overrides it.
-    apps_dir: z.string().min(1).optional(),
+    // Where the app catalogue (<apps_dir>/<slug>/app.yml) lives. Optional: absent means `apps`
+    // under the working directory. A relative apps_dir resolves against this config file's
+    // directory (as in web/src/lib/server/project.ts), so the catalogue is found from any working
+    // directory; --apps-dir overrides it and resolves against the working directory. Trimmed, so
+    // stray spaces never become part of the path and a whitespace-only value is rejected.
+    apps_dir: z.string().trim().min(1).optional(),
     coordinator: CoordinatorSchema,
     notifications: NotificationsSchema,
     drafting: DraftingSchema,

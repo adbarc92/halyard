@@ -18,10 +18,12 @@ export class ShellCommandRunner implements CommandRunner {
   runArgv(
     file: string,
     args: string[],
-    opts: { cwd: string; env?: Record<string, string> },
+    opts: { cwd: string; env?: Record<string, string>; replaceEnv?: boolean },
   ): Promise<CommandResult> {
     const label = [file, ...args].join(" ");
-    return this.spawnCapture(file, label, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, shell: false }, args);
+    // replaceEnv: `env` is the child's whole environment — nothing is inherited from this process.
+    const env = opts.replaceEnv ? (opts.env ?? {}) : { ...process.env, ...opts.env };
+    return this.spawnCapture(file, label, { cwd: opts.cwd, env, shell: false }, args);
   }
 
   private spawnCapture(

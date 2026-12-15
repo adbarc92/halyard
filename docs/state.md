@@ -12,8 +12,13 @@ What survives between sessions. Read at the start of a session, append at the en
   - PR #24 (`8596e23`): opt-in auto-release after first launch (staged rollout, health gates, rollback) and explicit publish arm switch `HALYARD_PUBLISH_ARMED=1` (`P-live-arm` done).
   - PR #25 (`7e219c4`): post-quantum crypto inventory, CI guard, and Node 24 hybrid TLS ([PQC](PQC.md)).
   - PR #27 (`e208323`): `commit-state.sh` untracked subfolder fix (`P-state-commit` done), status-row contract and hash pin (#9, `I9` done), and PQC steps D/G.
-- Open PR awaiting owner merge: PR #28 (`TPCI`: run `npm run web:test` in `.github/workflows/ci.yml`).
-- Work graph reconciled on 2026-12-13 (`built_from: e208323`, `workgraph check` green, 0 conflicts): 17 open nodes; owner queue is `G-live29` (`HALYARD_LIVE_PUBLISH` in `reconcile.yml`), `LRAPP` (choose first launch), and `G-pub` (add owned-channel publish secrets).
+- 2026-12-14 merges (`origin/main` @ `43e6d93`):
+  - PR #28 (`27daacb`): `npm run web:test` added to `.github/workflows/ci.yml` (`TPCI` done).
+  - PR #26 (`0e3cede`): `netlify` web deploy provider + preflight `NETLIFY_AUTH_TOKEN` check + `release.yml` secret pass-through.
+  - PR #30 (`addb354`): web console honors `apps_dir`, `reconcile`/`autorelease --app-config` missing-value guard (`R19` done).
+  - PR #31 (`43e6d93`): PQC Step C negotiated TLS key-exchange group probe (`npm run smoke:tls`, `tls` field in `smoke:flags`).
+- Offline gates and dry runs (`TPR2`, 2026-12-14, off `43e6d93` + Netlify/R19 hardening): exit 0 for `npm run build`, `npm run typecheck`, `npm run lint`, `npm run test:coverage` (103/104 files passed, 1 skipped; 645 passed, 5 skipped; 87.3% statements), `npm run web:test` (13/13 files, 95 passed), `npm run verify:launch` (12/12), `npm run smoke:bin`, `npm run smoke:lap`, and `npm run demo`.
+- Work graph reconciled on 2026-12-14 (`built_from: 43e6d93`): `TPCI`, `R19`, and `TPR2` marked `done`; `I11` (`#32`) `doing`; owner queue is `G-live29`, `LRAPP`, `G-pub`, and `TPAUTH`.
 
 ## Decisions
 
@@ -30,7 +35,7 @@ What survives between sessions. Read at the start of a session, append at the en
 
 ## Open
 
-- PR #28 (`TPCI`): owner CI-gate merge for running `web:test` in CI.
-- Owner queue: `G-live29` (reconcile cron `HALYARD_LIVE_PUBLISH` / `HALYARD_LIVE_FLAGS` opt-in), `LRAPP` (first launch selection), `G-pub` (owned-channel publish secrets).
-- Post-quantum migration: inventory, Node 24 hybrid TLS, and steps D/G done; remaining owner steps tracked in [PQC](PQC.md).
-- Rung 1b manual web-auth checks (`TPAUTH`), offline verification record (`TPR2`), and Rung 3 live smokes (`TPR3`): [TEST-PLAN](TEST-PLAN.md).
+- Open PRs: PR #32 (`I11` `AudiencePublisher`, `MERGEABLE`), PR #33 (`steam` desktop deploy provider, `MERGEABLE`, edits `.github/workflows/release.yml`).
+- Owner queue: `G-live29` (reconcile cron `HALYARD_LIVE_PUBLISH` / `HALYARD_LIVE_FLAGS` opt-in), `LRAPP` (first launch selection), `G-pub` (owned-channel publish secrets), `TPAUTH` (Rung 1b manual web-auth checks).
+- Post-quantum migration: inventory, Node 24 hybrid TLS, Step C probe code, and steps D/G (including `netlify-cli`) done; remaining owner steps tracked in [PQC](PQC.md).
+- Rung 3 live smokes (`TPR3`): [TEST-PLAN](TEST-PLAN.md).

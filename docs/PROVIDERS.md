@@ -59,14 +59,14 @@ declares the surface(s) it is valid for, and the registry rejects a mismatch at 
   ```
 
 ## `netlify`
-- **Runs:** `npx --yes netlify-cli deploy --prod --no-build --dir <outputDir> --site <site> --message <commit> --json` (via `runArgv`, no shell). `--no-build` because halyard's build step already produced `<outputDir>`. Parses the JSON output: `previewUrl` is `deploy_url` (the per-deploy `https://<deploy-id>--<site>.netlify.app`), falling back to `url` (the live site), then to the first `*.netlify.app` URL in the text. The live site URL and deploy ID are recorded in `details`.
+- **Runs:** `npx --yes netlify-cli deploy --prod --no-build --dir <outputDir> --site <site> --message <commit> --json` (via `runArgv`, no shell, with an isolated child environment passing only runtime/proxy/non-secret npm vars and `NETLIFY_AUTH_TOKEN`). `--no-build` because halyard's build step already produced `<outputDir>`. Parses the JSON output (tolerating surrounding log lines with braces): `previewUrl` is `deploy_url` (validated as `https://*.netlify.app`), falling back to `url` (validated as `https://`), then to the first `https://*.netlify.app` URL in plain text. The live site URL and deploy ID are recorded in `details`.
 - **Valid for:** web.
 - **Env at runtime:** `NETLIFY_AUTH_TOKEN` (read by `netlify-cli`; never passed as `--auth` and never logged).
 - **Config:**
   ```yaml
   deploy:
     target: netlify
-    site: aurora-web           # Netlify site (project) ID or name
+    site: aurora-web           # Netlify site (project) slug or UUID (alphanumeric/hyphens)
   ```
 
 ## `fly`
