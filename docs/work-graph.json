@@ -1,7 +1,7 @@
 {
   "repo": "halyard",
   "roadmap": "No roadmap file on main (owner ruling 2026-12-04: \"Graph from open issues and any other documented gaps\"). Sources: open issues #9 and #11; docs/state.md; docs/TEST-PLAN.md; docs/LAUNCH-READINESS.md; README.md Limits; review notes on PRs #14 and #19",
-  "built_from": "43e6d93",
+  "built_from": "d3ceb64",
   "updated": "2026-12-14",
   "constraints": [
     {
@@ -153,6 +153,8 @@
       "undo": "wide",
       "size": "M",
       "issue": 11,
+      "pr": 32,
+      "note": "PR #32 built, hardened after Claude Opus 5.5 security audit, and CI-green; awaits owner merge per Decision 0001.",
       "open": [
         "The publish context carries the launch id and the launch's work items, but the issue wants the release id and the release's work items: extend the context",
         "The body shows one externalRef.workItemId, yet several work items must go in one post: in the text only?",
@@ -255,7 +257,7 @@
       "title": "Make HALYARD_LIVE_PUBLISH in the reconcile cron opt-in",
       "kind": "task",
       "source": "proposed",
-      "status": "todo",
+      "status": "doing",
       "deps": [
         {
           "on": "G-live29",
@@ -273,7 +275,7 @@
       "open": [
         "docs/TEST-PLAN.md Rung 3 says keep live publish off, yet its reconcile smoke dispatches this workflow"
       ],
-      "note": "Split from P-live-arm 2026-12-05 (decision 0002, item 2)"
+      "note": "Split from P-live-arm 2026-12-05 (decision 0002, item 2). PR #34 open and CI-green, awaiting owner gate G-live29 merge."
     },
     {
       "id": "TPCI",
@@ -339,7 +341,7 @@
       "title": "Owner runs the manual web console auth checks",
       "kind": "decision",
       "source": "docs/TEST-PLAN.md Rung 1b manual verification; docs/state.md Open",
-      "status": "todo",
+      "status": "done",
       "deps": [
         {
           "on": "TPR2",
@@ -483,7 +485,7 @@
       "open": [
         "Flip off to rolled_back, then back on to live#2, with no second announcement: first against the file flag client (no outward effect), then again on the real provider at launch"
       ],
-      "note": "File flag client first: proposed-applied 2026-12-05 (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md)"
+      "note": "File flag client first: proposed-applied 2026-12-05 (docs/decisions/0003-delegated-rulings-applied-2026-12-05.md). Offline rehearsal against FlagFileClient passed on main @ aeb3f2c (2026-12-14: live -> rolled_back -> live#2 with 0 duplicate announcements); repeat on real flag provider at launch."
     },
     {
       "id": "LRSHIP",
