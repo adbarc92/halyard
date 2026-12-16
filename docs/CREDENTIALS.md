@@ -77,6 +77,7 @@ toolchains — they identify *your app on the store*, not the deploy transport.
 | Drafting / agents | org `api_key_ref` | `ANTHROPIC_API_KEY` |
 | Platform deadlines | `maintenance.platform_deadlines.calendar_ref` | calendar token |
 | Owned publish | (org channel config) | `BLOG_PUBLISH_URL`, `EMAIL_SEND_URL` |
+| Audience ingest (`AudiencePublisher`) | fixed refs `SECRET:AUDIENCE_INGEST_URL`, `SECRET:AUDIENCE_INGEST_TOKEN` | `AUDIENCE_INGEST_URL`, `AUDIENCE_INGEST_TOKEN` (both required; the token is sent as a bearer header and never logged) |
 | Approval surface | (org) | `HALYARD_APPROVAL_WEBHOOK` |
 
 Opt-in toggles (`HALYARD_LIVE_PUBLISH`, `HALYARD_LIVE_MERGE`, `HALYARD_LIVE_FLAGS`) arm the

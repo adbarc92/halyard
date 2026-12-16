@@ -18,6 +18,47 @@ export interface Announcement {
   scope: "surface" | "launch";
   surface?: Surface;
   reason: string;
+  /** The release behind a single-release announcement; absent for a multi-release launch scope. */
+  releaseId?: string | undefined;
+  /** The work items this announcement ships (release-level, falling back to the launch's). */
+  workItems?: readonly string[] | undefined;
+}
+
+/**
+ * The release context of an announcement, per announce policy:
+ *
+ *   per_surface   → the live release for the announced surface
+ *   first_surface → the first live release
+ *   all_surfaces  → work items merged (deduplicated) across live releases; a release id only
+ *                   when exactly one release is live
+ *
+ * Release work items fall back to the launch's when the release(s) carry none. Kept separate
+ * from `pendingAnnouncements` so its output (the announce decision) stays unchanged; the
+ * trigger merges this onto each pending announcement.
+ */
+export function announcementContext(
+  announcement: Announcement,
+  launch: Launch,
+  releases: Release[],
+): Pick<Announcement, "releaseId" | "workItems"> {
+  const live = releases.filter((r) => r.state === "live");
+  const launchItems = launch.work_items ?? [];
+  const orLaunch = (items: readonly string[] | undefined): readonly string[] =>
+    items && items.length > 0 ? items : launchItems;
+
+  if (launch.announce_policy === "all_surfaces") {
+    const merged = [...new Set(live.flatMap((r) => r.external_refs.work_items ?? []))];
+    return {
+      releaseId: live.length === 1 ? live[0]!.release_id : undefined,
+      workItems: orLaunch(merged),
+    };
+  }
+
+  // per_surface / first_surface: the announcement names the surface of the release it fired for
+  // (first_surface's surface is live[0]'s, so the first match is live[0]).
+  const rel = live.find((r) => r.surface === announcement.surface);
+  if (!rel) return { workItems: launchItems };
+  return { releaseId: rel.release_id, workItems: orLaunch(rel.external_refs.work_items) };
 }
 
 export function scopeKey(a: Announcement): string {

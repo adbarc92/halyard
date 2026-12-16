@@ -3,6 +3,7 @@ export { TemplateDrafter } from "./template-drafter.js";
 export { AnthropicDrafter } from "./anthropic-drafter.js";
 export * from "./channels.js";
 export * from "./publishers.js";
+export { AudiencePublisher, type AudiencePublisherOptions } from "./audience.js";
 export * from "./notify.js";
 export * from "./notifiers.js";
 export * from "./announce-policy.js";

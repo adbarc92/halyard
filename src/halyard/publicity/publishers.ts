@@ -18,6 +18,8 @@ export interface PublishResult {
 /** What the launch behind a publish says about itself, for publishers that keep a record. */
 export interface PublishContext {
   launchId: string;
+  /** The release behind the announcement, when it names exactly one. */
+  releaseId?: string | undefined;
   /** The launch's work items (`owner/repo#N [alias]`); empty when it has none. */
   workItems: readonly string[];
 }

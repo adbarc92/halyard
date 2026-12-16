@@ -2,7 +2,7 @@ import type { AppConfig } from "../config/app-config.schema.js";
 import type { OrgConfig } from "../config/org-config.schema.js";
 import type { Backend } from "../coordinator/ports.js";
 import type { Release } from "../contracts/release.schema.js";
-import { pendingAnnouncements, scopeKey } from "./announce-policy.js";
+import { announcementContext, pendingAnnouncements, scopeKey } from "./announce-policy.js";
 import type { Drafter } from "./drafter.js";
 import { fanOutAnnouncement, type FanoutResult } from "./fanout.js";
 import type { Notifier } from "./notify.js";
@@ -44,7 +44,12 @@ export async function firePublicity(deps: PublicityDeps): Promise<FanoutResult[]
     const app = deps.apps.find((a) => a.app.slug === launch.app);
     const enabledChannels = app ? app.channels.enabled : [];
 
-    for (const announcement of pending) {
+    for (const pendingAnnouncement of pending) {
+      // Carry the release id + release work items so publishers can key and tag the post.
+      const announcement = {
+        ...pendingAnnouncement,
+        ...announcementContext(pendingAnnouncement, launch, releases),
+      };
       const result = await fanOutAnnouncement(announcement, launch, {
         org: deps.org,
         enabledChannels,
