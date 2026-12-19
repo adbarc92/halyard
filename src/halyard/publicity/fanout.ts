@@ -1,4 +1,5 @@
 import type { OrgConfig } from "../config/org-config.schema.js";
+import type { SecretRef } from "../config/secret-ref.js";
 import type { Launch } from "../contracts/launch.schema.js";
 import type { Proposal } from "../contracts/proposal.schema.js";
 import { proposeOnce } from "../coordinator/proposals.js";
@@ -6,16 +7,20 @@ import type { Backend } from "../coordinator/ports.js";
 import type { Announcement } from "./announce-policy.js";
 import { scopeKey } from "./announce-policy.js";
 import { channelAction } from "./channels.js";
-import type { Drafter } from "./drafter.js";
+import type { ChannelDraft, Drafter } from "./drafter.js";
 import type { Notifier } from "./notify.js";
-import type { Publisher } from "./publishers.js";
+import type { Publisher, PublishContext, PublishResult } from "./publishers.js";
 
 /**
  * Fan a single announcement out across the launch's enabled channels. Owned channels
  * that pass the gate auto-publish; third-party channels stage a proposal into the
  * approval queue and push a notification to the mobile surface. The owned-vs-third-party
  * boundary (invariant #5) lives entirely in `channelAction` — this orchestrator just
- * routes on its verdict and never calls a publisher for a staged channel.
+ * routes on its verdict and never calls `deps.publisher` for a staged channel.
+ *
+ * A staged channel may additionally be forwarded to an optional `ReviewBridge` (e.g. an
+ * `AudiencePublisher`, which holds every post for review). That happens only AFTER the local
+ * proposal is staged, so the Halyard approval queue stays the source of truth.
  */
 export interface ChannelOutcome {
   channel: string;
@@ -37,11 +42,44 @@ export interface FanoutResult {
   complete: boolean;
 }
 
+/**
+ * `PublishContext` as handed to a `ReviewBridge`: `releaseId` is left out (rather than set to
+ * `undefined`) when the announcement names no single release, so a bridge typed with a plain
+ * `releaseId?: string` fits under `exactOptionalPropertyTypes`. Assignable to `PublishContext`.
+ */
+export interface ReviewContext {
+  launchId: string;
+  releaseId?: string;
+  workItems: readonly string[];
+}
+
+/**
+ * Optional sink for staged (third-party) drafts that holds them for human review instead of
+ * posting them — e.g. `AudiencePublisher` (`publishMode: "review"`). It must never post
+ * directly: invariant #5 still holds because the local Halyard proposal is always staged first.
+ * `supportsChannel`, when present, limits which staged channels are forwarded. Any `Publisher`
+ * satisfies this shape.
+ */
+export interface ReviewBridge {
+  supportsChannel?(channel: string): boolean;
+  publish(
+    channel: string,
+    draft: ChannelDraft,
+    endpointRef: SecretRef,
+    context?: ReviewContext,
+  ): Promise<PublishResult>;
+}
+
+/** Endpoint reference handed to the review bridge; `AudiencePublisher` resolves its own URL. */
+const REVIEW_BRIDGE_REF = "SECRET:AUDIENCE_INGEST_URL" as SecretRef;
+
 export interface FanoutDeps {
   org: OrgConfig;
   enabledChannels: string[];
   drafter: Drafter;
   publisher: Publisher;
+  /** Optional review sink for staged third-party channels (see `ReviewBridge`). */
+  reviewBridge?: ReviewBridge;
   notifier: Notifier;
   voiceCanon: string[];
   backend: Backend;
@@ -104,19 +142,26 @@ export async function fanOutAnnouncement(
         voiceCanon: deps.voiceCanon,
       });
 
+      const publishContext: PublishContext = {
+        launchId: launch.launch_id,
+        releaseId: announcement.releaseId,
+        workItems:
+          announcement.workItems && announcement.workItems.length > 0
+            ? announcement.workItems
+            : (launch.work_items ?? []),
+      };
+
       if (action.kind === "auto_publish") {
         // Reachable only for owned http channels (enforced by channelAction).
         if (channel.publish.type !== "http") {
           throw new Error(`internal: auto_publish for non-http channel ${channelName}`);
         }
-        const result = await deps.publisher.publish(channelName, draft, channel.publish.endpoint_ref, {
-          launchId: launch.launch_id,
-          releaseId: announcement.releaseId,
-          workItems:
-            announcement.workItems && announcement.workItems.length > 0
-              ? announcement.workItems
-              : (launch.work_items ?? []),
-        });
+        const result = await deps.publisher.publish(
+          channelName,
+          draft,
+          channel.publish.endpoint_ref,
+          publishContext,
+        );
         await markChannel(channelName);
         outcomes.push({ channel: channelName, action: "published", detail: result.url });
         log(`[publicity] ${launch.launch_id}: auto-published ${channelName}`);
@@ -125,6 +170,20 @@ export async function fanOutAnnouncement(
         const proposal = socialProposal(launch, channelName, announcement, draft.title, draft.body, deps.now());
         const { created, proposal: stored } = await proposeOnce(deps.backend.proposals, proposal);
         if (created) await deps.notifier.notify(stored);
+        // Optional review bridge, only after the local proposal exists. It runs before the
+        // channel is marked announced, so a bridge failure becomes a retryable skip; the replay
+        // re-finds the same proposal (proposeOnce does not re-notify) and retries the bridge,
+        // which dedupes on its own Idempotency-Key.
+        const bridge = deps.reviewBridge;
+        if (bridge && (!bridge.supportsChannel || bridge.supportsChannel(channelName))) {
+          const reviewContext: ReviewContext = {
+            launchId: publishContext.launchId,
+            workItems: publishContext.workItems,
+            ...(publishContext.releaseId !== undefined ? { releaseId: publishContext.releaseId } : {}),
+          };
+          await bridge.publish(channelName, draft, REVIEW_BRIDGE_REF, reviewContext);
+          log(`[publicity] ${launch.launch_id}: forwarded ${channelName} to review bridge`);
+        }
         await markChannel(channelName);
         outcomes.push({ channel: channelName, action: "staged", proposal_id: stored.proposal_id });
         log(`[publicity] ${launch.launch_id}: staged ${channelName} → ${stored.proposal_id}`);

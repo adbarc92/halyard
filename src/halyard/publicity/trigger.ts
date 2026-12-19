@@ -4,7 +4,7 @@ import type { Backend } from "../coordinator/ports.js";
 import type { Release } from "../contracts/release.schema.js";
 import { announcementContext, pendingAnnouncements, scopeKey } from "./announce-policy.js";
 import type { Drafter } from "./drafter.js";
-import { fanOutAnnouncement, type FanoutResult } from "./fanout.js";
+import { fanOutAnnouncement, type FanoutResult, type ReviewBridge } from "./fanout.js";
 import type { Notifier } from "./notify.js";
 import type { Publisher } from "./publishers.js";
 
@@ -19,6 +19,8 @@ export interface PublicityDeps {
   apps: AppConfig[];
   drafter: Drafter;
   publisher: Publisher;
+  /** Optional review sink for staged third-party channels; forwarded to every fan-out. */
+  reviewBridge?: ReviewBridge;
   notifier: Notifier;
   voiceCanon: string[];
   backend: Backend;
@@ -55,6 +57,7 @@ export async function firePublicity(deps: PublicityDeps): Promise<FanoutResult[]
         enabledChannels,
         drafter: deps.drafter,
         publisher: deps.publisher,
+        ...(deps.reviewBridge ? { reviewBridge: deps.reviewBridge } : {}),
         notifier: deps.notifier,
         voiceCanon: deps.voiceCanon,
         backend: deps.backend,
