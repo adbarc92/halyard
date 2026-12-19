@@ -159,10 +159,10 @@ describe("FilePublisher record", () => {
       });
       const read = (id: string): Record<string, unknown> =>
         JSON.parse(readFileSync(join(dir, "publicity", "published", `${id}.json`), "utf8"));
-      const withItems = read("pub_blog_all_with");
+      const withItems = read("pub_blog_all_launch_1-with");
       expect(withItems.work_items).toEqual([LAP_WORK_ITEM]);
       expect(withItems.launch_id).toBe("launch_1");
-      expect(read("pub_blog_all_without")).not.toHaveProperty("work_items");
+      expect(read("pub_blog_all_launch_2-without")).not.toHaveProperty("work_items");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -32,7 +32,13 @@ export function readRelease(stateDir: string, releaseId: string): Release | null
   const path = releasePath(stateDir, releaseId);
   if (!existsSync(path)) return null;
   const raw = JSON.parse(readFileSync(path, "utf8"));
-  return ReleaseSchema.parse(raw); // validate the projection on the way in
+  const release = ReleaseSchema.parse(raw); // validate the projection on the way in
+  // A record copied under another name would be written back to its embedded id's path,
+  // silently forking the projection — refuse it.
+  if (release.release_id !== releaseId) {
+    throw new Error(`release record ${path} holds release_id "${release.release_id}", expected "${releaseId}"`);
+  }
+  return release;
 }
 
 export function writeRelease(stateDir: string, release: Release): void {

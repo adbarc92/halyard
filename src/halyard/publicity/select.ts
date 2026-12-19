@@ -34,7 +34,7 @@ export function isPublishArmed(): boolean {
  *     so this path does not need the arm switch. If either is unset, selection falls through to
  *     the rules below unchanged;
  *   - `HttpPublisher` only when publishing is ARMED (`HALYARD_PUBLISH_ARMED=1`) AND either
- *     `HALYARD_LIVE_PUBLISH` is set (back-compat env override) or at least one channel declares
+ *     `HALYARD_LIVE_PUBLISH` is exactly "1" (back-compat env override) or at least one channel declares
  *     `publish.type === "http"` with a resolvable `endpoint_ref` token;
  *   - `FilePublisher` otherwise (offline / credential-free default), including whenever the arm
  *     switch is off, however many secrets resolve.
@@ -57,7 +57,7 @@ export function makePublisher(
   if (audienceUrl && audienceToken) return new AudiencePublisher({ url: audienceUrl, token: audienceToken });
 
   const wantsLive =
-    Boolean(process.env.HALYARD_LIVE_PUBLISH) ||
+    process.env.HALYARD_LIVE_PUBLISH === "1" ||
     Object.values(org.channels).some(
       (channel) => channel.publish.type === "http" && Boolean(tryResolveSecret(channel.publish.endpoint_ref)),
     );

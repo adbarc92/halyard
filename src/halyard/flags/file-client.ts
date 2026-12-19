@@ -38,6 +38,10 @@ export class FlagFileClient implements FlagClient {
   async getState(flagKey: string): Promise<FlagState> {
     const f = this.read(flagKey);
     if (!f) return "absent";
+    // Never trust a truthy non-boolean (e.g. `"false"`) to promote a release.
+    if (typeof f.on !== "boolean") {
+      throw new Error(`flag ${flagKey}: "on" must be a boolean, got ${typeof f.on}`);
+    }
     return f.on ? "on" : "off";
   }
 
