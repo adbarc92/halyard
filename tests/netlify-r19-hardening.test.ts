@@ -355,9 +355,9 @@ describe("H2, M2, M3, M4, L1: Netlify deploy provider & preflight hardening", ()
     ).toBe("");
     expect(extractNetlifyUrls(JSON.stringify({ deploy_url: "https://evil.example/x.netlify.app" })).deployUrl).toBe("");
     // Custom HTTPS domain is allowed for site `url`
-    expect(extractNetlifyUrls(JSON.stringify({ url: "https://ownground.ai" }))).toEqual({
-      deployUrl: "https://ownground.ai",
-      siteUrl: "https://ownground.ai",
+    expect(extractNetlifyUrls(JSON.stringify({ url: "https://example.com" }))).toEqual({
+      deployUrl: "https://example.com",
+      siteUrl: "https://example.com",
     });
   });
 
