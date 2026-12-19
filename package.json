@@ -1,5 +1,6 @@
 {
   "name": "halyard",
+  "license": "LicenseRef-MITNC-1.0",
   "version": "0.1.0",
   "description": "Event-driven release + publicity coordinator for a multi-app shop.",
   "type": "module",
