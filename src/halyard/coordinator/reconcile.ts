@@ -88,12 +88,11 @@ export async function reconcile(opts: ReconcileOptions): Promise<ReconcileReport
     const before = JSON.stringify(release);
 
     for (const source of opts.sources) {
-      if (!source.appliesTo(release)) continue;
-
-      // A single misbehaving poller (expired creds, ASC 5xx) must not halt the sweep
-      // or corrupt the projection — isolate it, record it, move on.
+      // A single misbehaving poller (expired creds, ASC 5xx, a throwing predicate) must not
+      // halt the sweep or corrupt the projection — isolate it, record it, move on.
       let proposals: TransitionProposal[];
       try {
+        if (!source.appliesTo(release)) continue;
         proposals = await source.poll(release, ctx);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

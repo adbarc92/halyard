@@ -43,7 +43,7 @@ export class FilePublisher implements Publisher {
     _endpointRef: SecretRef,
     context?: PublishContext,
   ): Promise<PublishResult> {
-    const id = publishId(draft);
+    const id = publishId(draft, context);
     const path = join(this.stateDir, "publicity", "published", `${id}.json`);
     if (!existsSync(path)) {
       mkdirSync(dirname(path), { recursive: true });
@@ -73,13 +73,18 @@ export class FilePublisher implements Publisher {
  * logged. Not exercised by the test suite (live network); the logic above is.
  */
 export class HttpPublisher implements Publisher {
-  async publish(channel: string, draft: ChannelDraft, endpointRef: SecretRef): Promise<PublishResult> {
+  async publish(
+    channel: string,
+    draft: ChannelDraft,
+    endpointRef: SecretRef,
+    context?: PublishContext,
+  ): Promise<PublishResult> {
     const endpoint = resolveSecret(endpointRef);
     const res = await fetchWithTimeout(fetch, endpoint, {
       method: "POST",
       // Idempotency-Key lets the endpoint dedupe a replay (the orchestrator's per-channel
       // ledger is the primary guard; this covers a crash between POST and ledger write).
-      headers: { "content-type": "application/json", "idempotency-key": publishId(draft) },
+      headers: { "content-type": "application/json", "idempotency-key": publishId(draft, context) },
       body: JSON.stringify({ channel, title: draft.title, body: draft.body, surface: draft.surface }),
     });
     if (!res.ok) {
@@ -90,9 +95,15 @@ export class HttpPublisher implements Publisher {
   }
 }
 
-function publishId(draft: ChannelDraft): string {
+/**
+ * Stable publish id. When the launch is known its id is part of the key, so two launches whose
+ * titles slug to the same text (e.g. Unicode-only titles, which slug to "") never share a record.
+ * `-` separates launch id from title slug: neither can contain it, so the split is unambiguous.
+ */
+function publishId(draft: ChannelDraft, context?: PublishContext): string {
   const surface = draft.surface ?? "all";
-  return `pub_${draft.channel}_${surface}_${slug(draft.title)}`;
+  const launch = context?.launchId ? `${context.launchId}-` : "";
+  return `pub_${draft.channel}_${surface}_${launch}${slug(draft.title)}`;
 }
 
 function slug(s: string): string {
