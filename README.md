@@ -413,7 +413,10 @@ GitHub Actions secret store. Key ones:
 - Sentry: `SENTRY_AUTH_TOKEN` · Owned publish: `BLOG_PUBLISH_URL`, `EMAIL_SEND_URL`
 - Audience ingest: `AUDIENCE_INGEST_URL`, `AUDIENCE_INGEST_TOKEN`. When both are set, owned-channel
   announcements go to `AudiencePublisher`, which POSTs them to the ingest service to wait for review
-  there. It does not check the arm switch. If either is unset, publisher selection is unchanged
+  there. It does not check the arm switch. If either is unset, publisher selection is unchanged.
+  Programmatic callers can also pass an `AudiencePublisher` as the fan-out's optional `reviewBridge`.
+  Third-party channels then still stage a local proposal, and are also sent for review
+  (`channelMap` limits which channels are sent)
 - Live flag provider: the base URL is per-app config (`apps/<slug>/app.yml` → `flags.api_url`);
   the token is the secret named by that app's `flags.api_key_ref` (e.g. `AURORA_FLAG_PROVIDER_KEY`)
 - Toggles: `HALYARD_LIVE_PUBLISH`, `HALYARD_LIVE_MERGE`, `HALYARD_LIVE_FLAGS`

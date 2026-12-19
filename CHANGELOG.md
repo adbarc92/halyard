@@ -9,6 +9,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Distribution bridge hardening (Wave 1 Slice 2):
+  - `AudiencePublisher` takes optional `defaultWorkItem`, which fills `externalRef.workItemId` when
+    the release/launch has no work items, and optional `channelMap` (Halyard channel → audience
+    platform). With a map, an unmapped channel throws an `unmapped channel` error before any
+    request, and the token never appears in the error. New `supportsChannel(channel)` helper.
+    Without these options, behaviour is unchanged.
+  - Optional `reviewBridge` on `FanoutDeps` / `PublicityDeps` (`ReviewBridge`: `publish` plus an
+    optional `supportsChannel`). Third-party channels still stage the local Halyard proposal and
+    notify first (invariant #5); only then is a supported channel forwarded to the bridge for review.
+    The outcome stays `staged`. If the bridge call fails, the channel becomes a retryable skip and is
+    retried on the next pass. The existing proposal is reused, so no second notification is sent.
+  - `cloudflare_pages` accepts optional `production_branch`, passed as `--branch`. When it is
+    omitted, the preview default `--branch <commit>` is kept.
 - `steam` desktop deploy target (SteamPipe via `steamcmd +run_app_build`). It writes a sanitized
   `app_build_<app_id>.vdf` to a temp dir that is always removed afterwards, runs `steamcmd` through
   `runArgv`, and records `steam_app_id` / `steam_build_id`. Releases ship dark: `branch: default` is

@@ -9,6 +9,17 @@ export interface AudiencePublisherOptions {
   /** Bearer token (resolved from `SECRET:AUDIENCE_INGEST_TOKEN`). Never logged or returned. */
   token: string;
   fetchImpl?: typeof fetch;
+  /**
+   * Work item to tag the post with (`externalRef.workItemId`) when the release/launch carries
+   * none, e.g. `"owner/repo#1"`. Ignored whenever the publish context has work items.
+   */
+  defaultWorkItem?: string;
+  /**
+   * Halyard channel name → audience platform name (e.g. `{ social_bsky: "bluesky" }`). When
+   * provided, only mapped channels are sent, and an unmapped channel throws before any network
+   * call. When omitted, the Halyard channel name is sent as the platform unchanged.
+   */
+  channelMap?: Record<string, string>;
 }
 
 /**
@@ -18,6 +29,11 @@ export interface AudiencePublisherOptions {
  * The Idempotency-Key is `halyard:<releaseId|launchId>:<channel>`, so a replay of the same
  * release on the same channel dedupes even if the drafted title changes. A non-2xx response
  * throws with the status code only — never the response body or the token.
+ *
+ * Optional `channelMap` translates Halyard channel names to audience platform names (and
+ * rejects unmapped channels before any request); optional `defaultWorkItem` fills
+ * `externalRef.workItemId` when the release/launch has no work items. `supportsChannel` lets
+ * the fan-out ask whether to forward a staged third-party channel (see `ReviewBridge`).
  */
 /** Printable ASCII without whitespace/control chars — safe as an HTTP Bearer token value. */
 const SAFE_TOKEN_RE = /^[\x21-\x7E]+$/;
@@ -40,11 +56,26 @@ export class AudiencePublisher implements Publisher {
   private readonly url: string;
   private readonly token: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly defaultWorkItem: string | undefined;
+  private readonly channelMap: Readonly<Record<string, string>> | undefined;
 
   constructor(opts: AudiencePublisherOptions) {
     this.url = opts.url;
     this.token = opts.token;
     this.fetchImpl = opts.fetchImpl ?? fetch;
+    // An empty string is treated as "not set" so it can never become an empty workItemId.
+    this.defaultWorkItem = opts.defaultWorkItem || undefined;
+    this.channelMap = opts.channelMap;
+  }
+
+  /**
+   * Whether this publisher can send `channel`. Always true without a `channelMap`; with one,
+   * true only for channels the map names as its own keys (inherited keys such as
+   * `"constructor"` don't count).
+   */
+  supportsChannel(channel: string): boolean {
+    if (!this.channelMap) return true;
+    return Object.prototype.hasOwnProperty.call(this.channelMap, channel);
   }
 
   async publish(
@@ -58,8 +89,20 @@ export class AudiencePublisher implements Publisher {
       throw new Error(`audience publish to ${channel} failed: invalid AUDIENCE_INGEST_TOKEN format`);
     }
 
+    // Resolve the audience platform before any network call, so an unmapped channel fails
+    // cleanly (the message names the Halyard channel only, never the URL or token).
+    let platform = channel;
+    if (this.channelMap) {
+      const mapped = this.supportsChannel(channel) ? this.channelMap[channel] : undefined;
+      if (typeof mapped !== "string" || mapped.length === 0) {
+        throw new Error(`audience publish to ${channel} failed: unmapped channel (not in channelMap)`);
+      }
+      platform = mapped;
+    }
+
     const idempScope = context?.releaseId ?? context?.launchId ?? "unknown";
     const workItems = context?.workItems ?? [];
+    const workItemId = workItems.length > 0 ? workItems[0] : this.defaultWorkItem;
 
     let text = draft.title ? `${draft.title}\n\n${draft.body}` : draft.body;
     if (workItems.length > 1) text += `\n\nWork items: ${workItems.join(", ")}`;
@@ -76,12 +119,12 @@ export class AudiencePublisher implements Publisher {
         },
         body: JSON.stringify({
           text,
-          platforms: [channel],
+          platforms: [platform],
           publishMode: "review",
           generate: false,
           externalRef: {
             source: "halyard",
-            ...(workItems.length > 0 ? { workItemId: workItems[0] } : {}),
+            ...(workItemId !== undefined ? { workItemId } : {}),
             ...(context?.releaseId !== undefined ? { releaseId: context.releaseId } : {}),
           },
         }),

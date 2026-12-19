@@ -37,7 +37,10 @@ declares the surface(s) it is valid for, and the registry rejects a mismatch at 
 # Web deploy targets
 
 ## `cloudflare_pages`
-- **Runs:** `npx --yes wrangler pages deploy <outputDir> --project-name <project> --branch <commit> --commit-hash <commit>` (via `runArgv`, no shell). Parses the `*.pages.dev` URL from stdout for `previewUrl`.
+- **Runs:** `npx --yes wrangler pages deploy <outputDir> --project-name <project> --branch <production_branch|commit> --commit-hash <commit>` (via `runArgv`, no shell). Parses the `*.pages.dev` URL from stdout for `previewUrl`.
+- **Branch:** without `production_branch`, `--branch` is the commit SHA, so every deploy is a Pages
+  preview (the default). Set `production_branch` to the project's production branch (e.g. `main`)
+  to deploy to production instead.
 - **Valid for:** web.
 - **Env at runtime:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (read by `wrangler`).
 - **Config:**
@@ -45,6 +48,7 @@ declares the surface(s) it is valid for, and the registry rejects a mismatch at 
   deploy:
     target: cloudflare_pages
     project: aurora-web        # Cloudflare Pages project name
+    production_branch: main    # optional; omit for a preview deploy on --branch <commit>
   ```
 
 ## `vercel`
