@@ -6,7 +6,8 @@ import { makeFlagClient } from "../flags/select.js";
 import { estimateCronIntervalMs, makeCronDuePredicate } from "../coordinator/schedule.js";
 import { buildReconcileSources } from "../coordinator/sources/index.js";
 import { reconcile, type ReconcileReport } from "../coordinator/reconcile.js";
-import type { Backend } from "../coordinator/ports.js";
+import type { Backend, RecordStore } from "../coordinator/ports.js";
+import type { Release } from "../contracts/release.schema.js";
 import { proposeFlagGraduations } from "../coordinator/graduation.js";
 import { reconcileProposal } from "../coordinator/proposals.js";
 import { makeDrafter, makePublisher, makeNotifier } from "../publicity/select.js";
@@ -34,6 +35,88 @@ export interface FullReconcileReport {
   rejectionProposals: number;
 }
 
+/**
+ * A per-pass, write-through cache over the release-record store. Every phase of a reconcile pass
+ * scans and reads every record (triage once per app); behind this each id reaches the backend
+ * once per pass.
+ *
+ * - `scanIds()` / `read(id)` memoize the in-flight promise, so concurrent callers (triage runs
+ *   apps under `Promise.all`) coalesce onto one backend call instead of stampeding a cold id.
+ * - `write(release)` hits the backend first and caches the record only once that lands, so a
+ *   rejected write never poisons the cache. Writing an id the cached scan lacks drops the scan,
+ *   so the next one lists it in the backend's own order.
+ * - A failed scan or read is evicted, so the next caller retries it rather than replaying it.
+ * - Reads and scans hand back private copies, keeping the backend's fresh-object-per-call
+ *   contract: no phase can mutate a record (or id list) another phase sees.
+ */
+class CachedRecordStore implements RecordStore {
+  private readonly reads = new Map<string, Promise<Release | null>>();
+  private scan: Promise<string[]> | null = null;
+  /** The ids of the resolved scan; `null` until one resolves. */
+  private scanned: ReadonlySet<string> | null = null;
+
+  constructor(private readonly inner: RecordStore) {}
+
+  async scanIds(): Promise<string[]> {
+    const ids = await (this.scan ??= this.loadScan());
+    return [...ids];
+  }
+
+  async read(releaseId: string): Promise<Release | null> {
+    const release = await (this.reads.get(releaseId) ?? this.loadRead(releaseId));
+    return release && structuredClone(release);
+  }
+
+  async write(release: Release): Promise<void> {
+    await this.inner.write(release);
+    this.reads.set(release.release_id, Promise.resolve(structuredClone(release)));
+    if (!this.scanned?.has(release.release_id)) {
+      this.scan = null;
+      this.scanned = null;
+    }
+  }
+
+  /** Start the backend scan; the caller memoizes it. Settlement records the ids, or evicts a failure. */
+  private loadScan(): Promise<string[]> {
+    const pending = this.inner.scanIds();
+    pending.then(
+      (ids) => {
+        if (this.scan === pending) this.scanned = new Set(ids);
+      },
+      () => {
+        if (this.scan === pending) this.scan = null;
+      },
+    );
+    return pending;
+  }
+
+  /** Start and memoize the backend read of one id, evicting it again if it fails. */
+  private loadRead(releaseId: string): Promise<Release | null> {
+    const pending = this.inner.read(releaseId);
+    this.reads.set(releaseId, pending);
+    pending.catch(() => {
+      if (this.reads.get(releaseId) === pending) this.reads.delete(releaseId);
+    });
+    return pending;
+  }
+}
+
+const recordCached = new WeakSet<Backend>();
+
+/** `backend` with a per-pass record cache. Idempotent: a backend that already has one is returned as is. */
+function withRecordCache(backend: Backend): Backend {
+  if (recordCached.has(backend)) return backend;
+  const cached: Backend = {
+    records: new CachedRecordStore(backend.records),
+    launches: backend.launches,
+    proposals: backend.proposals,
+    ledger: backend.ledger,
+    canon: backend.canon,
+  };
+  recordCached.add(cached);
+  return cached;
+}
+
 function chooseTriageClassifier(org: OrgConfig): TriageClassifier {
   const apiKey = tryResolveSecret(org.drafting.api_key_ref);
   return apiKey && getEntitlement().has("ai-agents")
@@ -55,10 +138,12 @@ export async function triageAllApps(opts: {
   log: (m: string) => void;
 }) {
   const classifier: TriageClassifier = chooseTriageClassifier(opts.org);
+  // Each app's runner scans and reads every record; share one pass cache so that is N reads, not A×N.
+  const backend = withRecordCache(opts.backend);
   const triaged = await Promise.all(
     opts.apps.map((a) =>
       runTriage({
-        backend: opts.backend,
+        backend,
         apps: [a],
         sentryClient: new LiveSentryClient(a.triage.sentry.org, tryResolveSecret(a.triage.sentry.project_ref) ?? ""),
         classifier,
@@ -93,8 +178,10 @@ export async function runFullReconcile(opts: {
   now: () => string;
   log?: (message: string) => void;
 }): Promise<FullReconcileReport> {
-  const { org, apps, backend, stateDir, canonDir, now } = opts;
+  const { org, apps, stateDir, canonDir, now } = opts;
   const log = opts.log ?? (() => {});
+  // One record cache for the whole pass: every phase below scans and reads every record.
+  const backend = withRecordCache(opts.backend);
 
   enforceMultiApp(apps.length, getEntitlement()); // throws "… Pro feature …" for >1 app unlicensed
 

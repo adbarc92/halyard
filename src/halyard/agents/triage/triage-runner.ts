@@ -1,4 +1,4 @@
-import type { AppConfig } from "../../config/app-config.schema.js";
+import { indexAppsBySlug, type AppConfig } from "../../config/app-config.schema.js";
 import type { Proposal } from "../../contracts/proposal.schema.js";
 import type { Backend } from "../../coordinator/ports.js";
 import type { Notifier } from "../../publicity/notify.js";
@@ -26,12 +26,13 @@ export interface TriageDeps {
 export async function runTriage(deps: TriageDeps): Promise<Proposal[]> {
   const log = deps.log ?? (() => {});
   const created: Proposal[] = [];
+  const appsBySlug = indexAppsBySlug(deps.apps);
 
   for (const releaseId of await deps.backend.records.scanIds()) {
     const release = await deps.backend.records.read(releaseId);
     if (!release || release.state !== "live") continue;
 
-    const app = deps.apps.find((a) => a.app.slug === release.app);
+    const app = appsBySlug.get(release.app);
     if (!app) continue;
     const thresholdPct = app.triage.severity_thresholds.crash_free_users_pct;
 
