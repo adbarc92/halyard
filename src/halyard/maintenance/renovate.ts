@@ -36,6 +36,9 @@ export async function runRenovate(deps: RenovateDeps): Promise<RenovateResult> {
   const proposed: Proposal[] = [];
   const errors: string[] = [];
   const skipped: string[] = [];
+  // app slug → the proposal ids its provider still reports. Only apps whose listing succeeded get
+  // an entry, so an unconfigured or failing feed never resolves the proposals a good run opened.
+  const currentProposalIdsByApp = new Map<string, Set<string>>();
 
   for (const app of deps.apps) {
     const automerge = new Set<UpdateType>(app.maintenance.dependencies.automerge);
@@ -58,6 +61,7 @@ export async function runRenovate(deps: RenovateDeps): Promise<RenovateResult> {
     }
 
     const currentProposalIds = new Set<string>();
+    currentProposalIdsByApp.set(app.app.slug, currentProposalIds);
 
     const repo = app.maintenance.dependencies.repo;
 
@@ -104,18 +108,18 @@ export async function runRenovate(deps: RenovateDeps): Promise<RenovateResult> {
         log(`[deps] ${app.app.slug}: ${update.name} ${update.updateType} → proposed for review`);
       }
     }
+  }
 
-    // A dependency proposal whose PR is no longer in the current list (merged/closed
-    // upstream) is resolved — the queue tracks live work, not history.
+  // A dependency proposal whose PR is no longer in its app's current list (merged/closed
+  // upstream) is resolved — the queue tracks live work, not history. One listing serves every
+  // app; apps without a successful listing have no entry and are left alone.
+  if (currentProposalIdsByApp.size > 0) {
     for (const p of await deps.backend.proposals.list()) {
-      if (
-        p.kind === "dependency_update" &&
-        p.app === app.app.slug &&
-        p.status === "open" &&
-        !currentProposalIds.has(p.proposal_id)
-      ) {
+      if (p.kind !== "dependency_update" || p.status !== "open") continue;
+      const current = currentProposalIdsByApp.get(p.app);
+      if (current && !current.has(p.proposal_id)) {
         await deps.backend.proposals.write({ ...p, status: "resolved" });
-        log(`[deps] ${app.app.slug}: ${p.proposal_id} no longer pending → resolved`);
+        log(`[deps] ${p.app}: ${p.proposal_id} no longer pending → resolved`);
       }
     }
   }

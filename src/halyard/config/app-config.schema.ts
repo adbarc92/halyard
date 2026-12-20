@@ -325,3 +325,13 @@ export const AppConfigSchema = z
   .strict();
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;
+
+/**
+ * Apps keyed by slug, for O(1) lookup inside per-release loops. On a duplicate slug the first app
+ * wins, exactly as `apps.find((a) => a.app.slug === slug)` would.
+ */
+export function indexAppsBySlug(apps: readonly AppConfig[]): Map<string, AppConfig> {
+  const bySlug = new Map<string, AppConfig>();
+  for (const app of apps) if (!bySlug.has(app.app.slug)) bySlug.set(app.app.slug, app);
+  return bySlug;
+}

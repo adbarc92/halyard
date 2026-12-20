@@ -85,7 +85,9 @@ export async function reconcile(opts: ReconcileOptions): Promise<ReconcileReport
     let release = await opts.backend.records.read(id);
     if (!release) continue;
     report.scanned++;
-    const before = JSON.stringify(release);
+    // The record as read, serialized only once a source proposes something: `release` is only
+    // ever replaced inside a proposal batch, so an untouched record never needs comparing.
+    let before: string | null = null;
 
     for (const source of opts.sources) {
       // A single misbehaving poller (expired creds, ASC 5xx, a throwing predicate) must not
@@ -101,6 +103,7 @@ export async function reconcile(opts: ReconcileOptions): Promise<ReconcileReport
         continue;
       }
 
+      if (proposals.length > 0) before ??= JSON.stringify(release);
       for (const proposal of proposals) {
         // Merge projection fields first (idempotent merge of stable external truth).
         if (proposal.externalRefs) {
@@ -127,7 +130,7 @@ export async function reconcile(opts: ReconcileOptions): Promise<ReconcileReport
     }
 
     // Persist only on an actual change — a clean second pass writes nothing.
-    if (JSON.stringify(release) !== before) {
+    if (before !== null && JSON.stringify(release) !== before) {
       await opts.backend.records.write(release);
     }
   }

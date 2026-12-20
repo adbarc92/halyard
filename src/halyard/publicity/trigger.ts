@@ -1,4 +1,4 @@
-import type { AppConfig } from "../config/app-config.schema.js";
+import { indexAppsBySlug, type AppConfig } from "../config/app-config.schema.js";
 import type { OrgConfig } from "../config/org-config.schema.js";
 import type { Backend } from "../coordinator/ports.js";
 import type { Release } from "../contracts/release.schema.js";
@@ -30,6 +30,7 @@ export interface PublicityDeps {
 
 export async function firePublicity(deps: PublicityDeps): Promise<FanoutResult[]> {
   const results: FanoutResult[] = [];
+  const appsBySlug = indexAppsBySlug(deps.apps);
 
   for (const launchId of await deps.backend.launches.scanIds()) {
     const launch = await deps.backend.launches.read(launchId);
@@ -43,7 +44,7 @@ export async function firePublicity(deps: PublicityDeps): Promise<FanoutResult[]
     const pending = pendingAnnouncements(launch, releases, announced);
     if (pending.length === 0) continue;
 
-    const app = deps.apps.find((a) => a.app.slug === launch.app);
+    const app = appsBySlug.get(launch.app);
     const enabledChannels = app ? app.channels.enabled : [];
 
     for (const pendingAnnouncement of pending) {

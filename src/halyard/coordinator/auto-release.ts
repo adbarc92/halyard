@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import type { AppConfig, ReleasePolicy } from "../config/app-config.schema.js";
+import { indexAppsBySlug, type AppConfig, type ReleasePolicy } from "../config/app-config.schema.js";
 import type { Proposal } from "../contracts/proposal.schema.js";
 import type { Release } from "../contracts/release.schema.js";
 import type { ReleaseState } from "../contracts/state.js";
 import type { FlagClient } from "../flags/types.js";
 import type { Notifier } from "../publicity/notify.js";
-import { AUTO_RELEASE_ACTOR, readFirstLaunch } from "./first-launch.js";
+import { AUTO_RELEASE_ACTOR, readFirstLaunch, type FirstLaunchRecord } from "./first-launch.js";
 import type { Backend } from "./ports.js";
 import { proposeOnce } from "./proposals.js";
 import { isDarkAtRest } from "./sources/flag-poll.js";
@@ -181,6 +181,22 @@ export interface AutoReleaseReport {
 const minutesBetween = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 60_000;
 
 /**
+ * Per-pass memo, so each release step is O(1) lookups rather than a scan (and re-read) of the
+ * whole store. Lives for exactly one `runAutoRelease` call.
+ */
+interface Pass {
+  appsBySlug: ReadonlyMap<string, AppConfig>;
+  /** app slug → its first-launch record (`null` = none), read at most once per pass. */
+  firstLaunches: Map<string, FirstLaunchRecord | null>;
+  /**
+   * The shared-flag index: flag → ids of the non-dead records carrying it. Built once per pass —
+   * from the discovery scan, or on first need when `loadReleaseIds` overrides discovery — and
+   * kept in step with the pass's own writes (a rollback to `dead` drops its release).
+   */
+  nonDeadByFlag: Map<string, Set<string>> | null;
+}
+
+/**
  * One pass of the policy over every release: at most one step per release. Run it on a schedule
  * (after each reconcile); repeated passes over unchanged truth change nothing.
  */
@@ -188,12 +204,21 @@ export async function runAutoRelease(deps: AutoReleaseDeps): Promise<AutoRelease
   const log = deps.log ?? (() => {});
   const report: AutoReleaseReport = { actions: [], skipped: [], errors: [] };
   const ids = await (deps.loadReleaseIds ?? (() => deps.backend.records.scanIds()))();
+  const pass: Pass = { appsBySlug: indexAppsBySlug(deps.apps), firstLaunches: new Map(), nonDeadByFlag: null };
+
+  // Without a discovery override, `ids` IS the store scan: read every record once, up front, and
+  // let the same records drive both this loop and the shared-flag index.
+  let preloaded: Map<string, Release | null> | null = null;
+  if (!deps.loadReleaseIds) {
+    preloaded = await readReleases(deps.backend, ids);
+    pass.nonDeadByFlag = indexNonDeadByFlag(preloaded);
+  }
 
   for (const id of ids) {
-    const release = await deps.backend.records.read(id);
+    const release = preloaded ? (preloaded.get(id) ?? null) : await deps.backend.records.read(id);
     if (!release) continue;
     try {
-      const outcome = await stepRelease(release, deps, log);
+      const outcome = await stepRelease(release, deps, pass, log);
       if ("skip" in outcome) report.skipped.push({ release_id: id, reason: outcome.skip });
       else report.actions.push({ release_id: id, ...outcome });
     } catch (err) {
@@ -210,15 +235,16 @@ type StepOutcome = { skip: string } | { action: AutoReleaseAction; detail: strin
 async function stepRelease(
   release: Release,
   deps: AutoReleaseDeps,
+  pass: Pass,
   log: (m: string) => void,
 ): Promise<StepOutcome> {
-  const app = deps.apps.find((a) => a.app.slug === release.app);
+  const app = pass.appsBySlug.get(release.app);
   if (!app) return { skip: "app not in scope" };
   const policy = app.release_policy;
   const flagClient = deps.flagClientFor ? deps.flagClientFor(app) : deps.flagClient;
   if (!policy?.auto_promote) return { skip: "release_policy.auto_promote is off" };
 
-  const first = readFirstLaunch(deps.stateDir, release.app);
+  const first = firstLaunchOf(release.app, deps, pass);
   if (!first) return { skip: "no first-launch record for this app" };
   if (release.release_id === first.release_id) return { skip: "this is the first launch (done by hand)" };
   const taggedAt = release.transitions[0]?.at;
@@ -230,7 +256,7 @@ async function stepRelease(
   // The flag must be this release's alone. A launch flag shared with another surface's release
   // would make our flip ON take that sibling live without its own gates, and our rollback flip
   // OFF roll back a healthy sibling. Shared-flag launches stay with the human flip.
-  if (await flagIsShared(release, deps)) {
+  if (await flagIsShared(release.release_id, release.flag, deps, pass)) {
     return { skip: "flag shared with another release; launch it by hand" };
   }
 
@@ -290,7 +316,7 @@ async function stepRelease(
 
   const gate = evaluateHealth(await deps.health.read(release), policy.health);
 
-  if (gate.verdict === "fail") return rollBack(release, rollout, gate.reason, deps, flagClient, log);
+  if (gate.verdict === "fail") return rollBack(release, rollout, gate.reason, deps, pass, flagClient, log);
   if (gate.verdict === "unknown") {
     log(`[auto-release] ${release.release_id}: hold — ${gate.reason}`);
     return { action: "hold", detail: gate.reason };
@@ -356,6 +382,7 @@ async function rollBack(
   rollout: RolloutRecord,
   reason: string,
   deps: AutoReleaseDeps,
+  pass: Pass,
   flagClient: FlagClient,
   log: (m: string) => void,
 ): Promise<StepOutcome> {
@@ -374,6 +401,9 @@ async function rollBack(
   const current = (await deps.backend.records.read(release.release_id)) ?? release;
   const to: ReleaseState = wasLive || current.state === "live" ? "rolled_back" : "dead";
   await transition(current, to, deps);
+  // A dead record no longer holds its flag: later releases in this pass must see it gone, exactly
+  // as a fresh read of the store would show them.
+  if (to === "dead") pass.nonDeadByFlag?.get(release.flag!)?.delete(release.release_id);
   writeRollout(deps.stateDir, {
     ...rollout,
     status: "rolled_back",
@@ -398,14 +428,44 @@ async function transition(release: Release, to: ReleaseState, deps: AutoReleaseD
   await deps.backend.records.write(outcome.release);
 }
 
-/** True when any other non-dead release record carries the same flag. */
-async function flagIsShared(release: Release, deps: AutoReleaseDeps): Promise<boolean> {
-  for (const id of await deps.backend.records.scanIds()) {
-    if (id === release.release_id) continue;
-    const other = await deps.backend.records.read(id);
-    if (other && other.flag === release.flag && other.state !== "dead") return true;
+/** The app's first-launch record, read from disk at most once per pass. */
+function firstLaunchOf(app: string, deps: AutoReleaseDeps, pass: Pass): FirstLaunchRecord | null {
+  let first = pass.firstLaunches.get(app);
+  if (first === undefined) {
+    first = readFirstLaunch(deps.stateDir, app);
+    pass.firstLaunches.set(app, first);
   }
-  return false;
+  return first;
+}
+
+/** True when any other non-dead release record carries the same flag. */
+async function flagIsShared(releaseId: string, flag: string, deps: AutoReleaseDeps, pass: Pass): Promise<boolean> {
+  // Under a discovery override the index is built here, on first need, from one store scan. A
+  // failed build is not memoized, so each later release retries it (and errors) on its own.
+  const nonDeadByFlag = (pass.nonDeadByFlag ??= indexNonDeadByFlag(
+    await readReleases(deps.backend, await deps.backend.records.scanIds()),
+  ));
+  const holders = nonDeadByFlag.get(flag);
+  return holders !== undefined && holders.size > (holders.has(releaseId) ? 1 : 0);
+}
+
+/** Read each id once, in order, keyed by the id it was read under. */
+async function readReleases(backend: Backend, ids: readonly string[]): Promise<Map<string, Release | null>> {
+  const releases = new Map<string, Release | null>();
+  for (const id of ids) releases.set(id, await backend.records.read(id));
+  return releases;
+}
+
+/** flag → ids of the non-dead records carrying it. */
+function indexNonDeadByFlag(releases: ReadonlyMap<string, Release | null>): Map<string, Set<string>> {
+  const byFlag = new Map<string, Set<string>>();
+  for (const [id, release] of releases) {
+    if (!release || release.flag === null || release.state === "dead") continue;
+    const holders = byFlag.get(release.flag);
+    if (holders) holders.add(id);
+    else byFlag.set(release.flag, new Set([id]));
+  }
+  return byFlag;
 }
 
 /** Notify through the approval-webhook notifier, once per (release, event). */
