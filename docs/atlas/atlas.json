@@ -1,0 +1,98 @@
+{
+  "version": 2,
+  "kitVersion": "2.0.0",
+  "modules": [
+    {
+      "name": "config",
+      "globs": [
+        "src/halyard/config/**",
+        "src/halyard/secrets/**"
+      ]
+    },
+    {
+      "name": "contracts",
+      "globs": [
+        "src/halyard/contracts/**"
+      ]
+    },
+    {
+      "name": "coordinator",
+      "globs": [
+        "src/halyard/coordinator/**",
+        "src/halyard/orchestration/**"
+      ]
+    },
+    {
+      "name": "flags",
+      "globs": [
+        "src/halyard/flags/**"
+      ]
+    },
+    {
+      "name": "publicity",
+      "globs": [
+        "src/halyard/publicity/**"
+      ]
+    },
+    {
+      "name": "licensing",
+      "globs": [
+        "src/halyard/licensing/**",
+        "src/halyard/tls-probe.ts"
+      ]
+    },
+    {
+      "name": "surfaces",
+      "globs": [
+        "src/halyard/surfaces/**"
+      ]
+    },
+    {
+      "name": "agents",
+      "globs": [
+        "src/halyard/agents/**"
+      ]
+    },
+    {
+      "name": "maintenance",
+      "globs": [
+        "src/halyard/maintenance/**",
+        "src/halyard/payments/**",
+        "src/halyard/onboard/**"
+      ]
+    },
+    {
+      "name": "cli",
+      "globs": [
+        "src/halyard/cli.ts",
+        "src/halyard/cli-args.ts",
+        "src/halyard/index.ts",
+        "src/halyard/net.ts"
+      ]
+    },
+    {
+      "name": "web",
+      "globs": [
+        "web/**"
+      ],
+      "packages": [
+        "@halyard/web"
+      ]
+    }
+  ],
+  "unmappedOnPurpose": [
+    "apps/**",
+    "canon/**",
+    "fastlane/**",
+    "scripts/**",
+    "tests/**",
+    "vitest.config.ts",
+    "eslint.config.*"
+  ],
+  "checks": {
+    "docs": "shadow",
+    "formchange": "shadow",
+    "lint": "shadow",
+    "duty": "shadow"
+  }
+}

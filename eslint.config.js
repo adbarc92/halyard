@@ -11,6 +11,7 @@ export default defineConfig(
       "dist/",
       "coverage/",
       "apps.private/",
+      ".atlas/",
       ".context-curator/",
       "web/.svelte-kit/",
       "web/build/",

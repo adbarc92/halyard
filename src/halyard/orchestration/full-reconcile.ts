@@ -18,7 +18,7 @@ import { runTriage } from "../agents/triage/triage-runner.js";
 import { LiveSentryClient } from "../agents/triage/sentry-client.js";
 import { RuleTriageClassifier } from "../agents/triage/rule-classifier.js";
 import { AnthropicTriageClassifier } from "../agents/triage/anthropic-classifier.js";
-import type { TriageClassifier } from "../agents/triage/types.js";
+import type { SentryClient, TriageClassifier } from "../agents/triage/types.js";
 import { runRejectionResponses } from "../agents/rejection/rejection-runner.js";
 import {
   TemplateRejectionDrafter,
@@ -137,23 +137,32 @@ export async function triageAllApps(opts: {
   now: () => string;
   log: (m: string) => void;
 }) {
+  if (opts.apps.length === 0) return [];
   const classifier: TriageClassifier = chooseTriageClassifier(opts.org);
-  // Each app's runner scans and reads every record; share one pass cache so that is N reads, not A×N.
-  const backend = withRecordCache(opts.backend);
-  const triaged = await Promise.all(
-    opts.apps.map((a) =>
-      runTriage({
-        backend,
-        apps: [a],
-        sentryClient: new LiveSentryClient(a.triage.sentry.org, tryResolveSecret(a.triage.sentry.project_ref) ?? ""),
-        classifier,
-        notifier: opts.notifier,
-        now: opts.now,
-        log: opts.log,
-      }),
-    ),
+  // Route Sentry lookups per app inside a single runTriage pass so multi-app sweeps
+  // scan and clone release records O(N) once instead of O(A x N) across A passes.
+  const clientsByApp = new Map(
+    opts.apps.map((a) => [
+      a.app.slug,
+      new LiveSentryClient(a.triage.sentry.org, tryResolveSecret(a.triage.sentry.project_ref) ?? ""),
+    ]),
   );
-  return triaged.flat();
+  const sentryClient: SentryClient = {
+    getReleaseHealth(app, surface, version) {
+      const client = clientsByApp.get(app);
+      if (!client) throw new Error(`no Sentry client configured for app "${app}"`);
+      return client.getReleaseHealth(app, surface, version);
+    },
+  };
+  return runTriage({
+    backend: withRecordCache(opts.backend),
+    apps: opts.apps,
+    sentryClient,
+    classifier,
+    notifier: opts.notifier,
+    now: opts.now,
+    log: opts.log,
+  });
 }
 
 function chooseRejectionDrafter(org: OrgConfig): RejectionDrafter {
