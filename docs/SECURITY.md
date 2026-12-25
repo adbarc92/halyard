@@ -8,7 +8,7 @@ Owner: Alex · Updated: 2026-12-25
 - **Secrets & config boundary:** Config files hold `SECRET:NAME` references only (`SecretRefSchema`); raw values are rejected at load and resolved in memory via `src/halyard/secrets/resolve.ts`.
 - **Cryptography & licensing boundary:** Offline Ed25519 Pro verification (`src/halyard/licensing/license.ts`), ASC ES256 / Play RS256 JWT signing, outbound hybrid `X25519MLKEM768` TLS on Node 24+ (`src/halyard/tls-probe.ts`, `docs/PQC.md`).
 - **Git state commit boundary:** `scripts/commit-state.sh` copies only this run's changed files under `state/` into an isolated temp worktree on `origin/main`.
-- **Web console HTTP boundary:** Loopback-only without `HALYARD_CONSOLE_TOKEN` (`web/server.js` `bindGuard`, `web/src/hooks.server.ts` 403 on `x-forwarded-*`); token mode enforces SHA-256 `timingSafeEqualStr`, rate-limited Bearer/login, opaque 256-bit session cookies, and JSON-only `/api/*` CSRF protection.
+- **Web console HTTP boundary:** Loopback-only without `HALYARD_CONSOLE_TOKEN` (`web/server.js` `bindGuard`, `web/src/hooks.server.ts` 403 on `x-forwarded-*`); token mode enforces SHA-256 `timingSafeEqualStr`, rate-limited Bearer/login throttling, opaque 256-bit `httpOnly; sameSite: "lax"` session cookies (`web/src/lib/server/auth.ts`), and SvelteKit `csrf.checkOrigin` Origin checks.
 
 ## Assets
 - Store, deploy, flag, Sentry, webhook, and Audience credentials (secret store / env only).
@@ -22,7 +22,7 @@ Owner: Alex · Updated: 2026-12-25
 - Untracked crypto use or silent TLS downgrade -> `docs/PQC.md` inventory guard; CI Node 24 OpenSSL >= 3.5 + `DEFAULT_ECDH_CURVE === "auto"` assertion; `probeTlsEndpoint` -> `tests/crypto-inventory.test.ts`, `tests/tls-probe.test.ts`, Atlas `crypto-pqc.G1`
 - Forged/expired license or silent Pro escalation -> Ed25519 signature + expiry fail closed to FREE; `HALYARD_SELF_HOST` requires explicit affirmative and logs warning -> `tests/licensing.test.ts`, `tests/self-host-entitlement.test.ts`, Atlas `crypto-pqc.G2`
 - Illegal/duplicate release transition or bypassed release/health gate -> `LEGAL_TRANSITIONS`, attempt-qualified `dedup_key`, pure boolean `buildGate`/`testGate`/`evaluateHealth`, `first-launch` gate -> `tests/state-machine.test.ts`, `tests/gate-fail-closed.test.ts`, `tests/reentrancy-deep.test.ts`, Atlas `state-determinism.G1`
-- Unauthenticated remote web console access, brute-force, or CSRF -> `bindGuard` exits non-zero on non-loopback without token; `hooks.server.ts` blocks `x-forwarded-*`, throttles Bearer/login, and enforces `application/json` on mutating `/api/*` -> `npm run web:test`
+- Unauthenticated remote web console access, brute-force, or CSRF -> `bindGuard` exits non-zero on non-loopback without token; `hooks.server.ts` blocks `x-forwarded-*` and throttles Bearer/login; `auth.ts` sets `httpOnly; sameSite: "lax"` cookies paired with SvelteKit `csrf.checkOrigin` Origin checks -> `npm run web:test`
 
 ## Non-goals
 - Defending against a compromised local operator shell or host with write access to `state/` or env secrets.

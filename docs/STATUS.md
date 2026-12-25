@@ -19,9 +19,9 @@
 
 ### 2026-12-25 — M3 L4 Hardening & Release-Gate Determinism (`feat/w3-l4-hardening`)
 - **Branch:** `feat/w3-l4-hardening` (off `main` `5e56ede`)
-- Neon `perf-audit`: eliminated O(A x N) record scan/clone storm in `triageAllApps` (`src/halyard/orchestration/full-reconcile.ts`), delivering a verified **14.44x speedup** (928.77 ms -> 64.32 ms median at 50 apps x 20 live releases) with frozen ratcheted benchmark `tests/perf/bench-release-gates.ts` and `tests/release-gate-determinism.test.ts`.
+- Neon `perf-audit`: eliminated O(A x N) record scan/clone storm in `triageAllApps` (`src/halyard/orchestration/full-reconcile.ts`) while preserving cross-app `Promise.all` concurrency and first-wins `indexAppsBySlug`, delivering a verified **16.80x speedup** (928.77 ms -> 55.27 ms median at 50 apps x 20 live releases) with frozen ratcheted benchmark `tests/perf/bench-release-gates.ts` and `tests/release-gate-determinism.test.ts` (6 tests).
 - Added `<80`-line threat model `docs/SECURITY.md` and verification skill `.agents/skills/verify-halyard/SKILL.md`.
-- Adopted Atlas v2 in shadow mode: 11-module `docs/atlas/atlas.json`, Node 24 `.github/workflows/atlas.yml`, 3 Forms (`publicity-safety`, `crypto-pqc`, `state-determinism`), 4 shadow gates (`scripts/atlas-gates/*.mjs`), 3 decision records, and 4/4 verified sabotage fixtures (`scripts/atlas-sabotage.mjs`).
+- Adopted Atlas v2 in shadow mode: 12-module `docs/atlas/atlas.json` (0 unmapped), Node 24 `.github/workflows/atlas.yml`, 3 Forms (`publicity-safety`, `crypto-pqc`, `state-determinism`), 4 shadow gates (`scripts/atlas-gates/*.mjs`), 3 decision records, and 4/4 verified sabotage fixtures (`scripts/atlas-sabotage.mjs`).
 
 ### 2026-12-20 — Coordinator perf-audit (`#43`) & Wave 5 hardening (`#39`–`#42`)
 - **Branch:** `main` (`5e56ede`)

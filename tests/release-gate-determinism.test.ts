@@ -239,4 +239,208 @@ describe("M3 L4 release-gate determinism & hardening", () => {
       if (prevSentry !== undefined) process.env.SENTRY_AUTH_TOKEN = prevSentry;
     }
   });
+
+  it("triageAllApps routes per-app Sentry org/project (first-wins), isolates HTTP failures, and skips non-live releases", async () => {
+    const org = validateOrgConfig({
+      version: 1,
+      org: { name: "DetOrg" },
+      coordinator: { backend: "git", state_dir: "./state", reconcile_cron: "*/20 * * * *", dedup: true },
+      notifications: { approval_channel_ref: "SECRET:HALYARD_APPROVAL_WEBHOOK" },
+      drafting: {
+        provider: "anthropic",
+        model: "claude-opus-4-8",
+        api_key_ref: "SECRET:ANTHROPIC_API_KEY",
+        voice_canon: "./canon/voice/",
+      },
+      channels: {
+        blog: { class: "owned", gate: "auto", publish: { type: "http", endpoint_ref: "SECRET:BLOG_URL" } },
+      },
+      defaults: { announce_policy: "per_surface" },
+    });
+
+    const makeApp = (slug: string, sentryOrg: string, projectRef: string) =>
+      validateAppConfig({
+        version: 1,
+        app: { name: slug, slug },
+        version_scheme: { semver: true, tag_pattern: "{surface}-v{version}" },
+        flags: {
+          provider: "http",
+          api_key_ref: `SECRET:FLAG_${slug.toUpperCase()}`,
+          naming: "launch.{slug}.{feature}",
+          graduate_after_days: 30,
+        },
+        changelog: { source: "conventional_commits", since: "last_tag" },
+        surfaces: {
+          web: {
+            enabled: true,
+            build: { command: "npm run build", output_dir: "dist" },
+            test: { command: "npm test" },
+            deploy: { target: "local_dir", dir: "./out" },
+            prod_url: `https://${slug}.example.com`,
+            promote_gate: true,
+          },
+        },
+        triage: {
+          sentry: { project_ref: projectRef, org: sentryOrg },
+          severity_thresholds: { crash_free_users_pct: 99.5 },
+          classify: "agent",
+        },
+        channels: { enabled: ["blog"], overrides: {} },
+        launch_defaults: { announce_policy: "per_surface" },
+        maintenance: {
+          cert_watch: [],
+          platform_deadlines: { calendar_ref: "SECRET:CAL" },
+          dependencies: { tool: "renovate", automerge: ["patch"] },
+        },
+      });
+
+    // Duplicate slug for appb: first-wins must route to org-b / proj-b-first, never org-b-dup.
+    const apps = [
+      makeApp("appa", "org-a", "SECRET:DET_SENTRY_APPA"),
+      makeApp("appb", "org-b", "SECRET:DET_SENTRY_APPB"),
+      makeApp("appb", "org-b-dup", "SECRET:DET_SENTRY_APPB_DUP"),
+    ];
+
+    const mkRel = (slug: string, version: string, state: Release["state"]): Release => {
+      const releaseId = `rel_${slug}_web_${version}`;
+      const transitions: Release["transitions"] = [
+        { to: "tagged", at: "2026-12-01T00:00:00.000Z", by: "ci", dedup_key: dedupKey(releaseId, "tagged") },
+      ];
+      if (state !== "tagged") {
+        transitions.push({ to: state, at: "2026-12-02T00:00:00.000Z", by: "ci", dedup_key: dedupKey(releaseId, state) });
+      }
+      return {
+        release_id: releaseId,
+        launch_id: null,
+        app: slug,
+        surface: "web",
+        version,
+        state,
+        flag: state === "live" || state === "rolled_back" ? `launch.${slug}.f1` : null,
+        changelog: [],
+        external_refs: {},
+        transitions,
+      };
+    };
+
+    const store = new Map<string, Release>([
+      ["rel_appa_web_1.0.0", mkRel("appa", "1.0.0", "live")],
+      ["rel_appb_web_1.0.0", mkRel("appb", "1.0.0", "live")],
+      ["rel_appb_web_1.1.0", mkRel("appb", "1.1.0", "uploaded")],
+      ["rel_appb_web_1.2.0", mkRel("appb", "1.2.0", "dead")],
+      ["rel_appb_web_1.3.0", mkRel("appb", "1.3.0", "rolled_back")],
+    ]);
+
+    const proposals = new Map<string, Proposal>();
+    const notified: Proposal[] = [];
+    const backend: Backend = {
+      records: {
+        async scanIds() {
+          return [...store.keys()].sort();
+        },
+        async read(id) {
+          return store.get(id) ?? null;
+        },
+        async write(r) {
+          store.set(r.release_id, r);
+        },
+      },
+      launches: {
+        async scanIds() {
+          return [];
+        },
+        async read() {
+          return null;
+        },
+        async write() {},
+      },
+      proposals: {
+        async read(id) {
+          return proposals.get(id) ?? null;
+        },
+        async write(p) {
+          proposals.set(p.proposal_id, p);
+        },
+        async list() {
+          return [...proposals.values()];
+        },
+      },
+      ledger: {
+        async readAnnounced() {
+          return new Set();
+        },
+        async markAnnounced() {},
+      },
+      canon: {
+        async append() {
+          return false;
+        },
+      },
+    };
+
+    const prevToken = process.env.SENTRY_AUTH_TOKEN;
+    const prevProjA = process.env.DET_SENTRY_APPA;
+    const prevProjB = process.env.DET_SENTRY_APPB;
+    const prevProjBDup = process.env.DET_SENTRY_APPB_DUP;
+    const prevFetch = globalThis.fetch;
+
+    process.env.SENTRY_AUTH_TOKEN = "test-sentry-token";
+    process.env.DET_SENTRY_APPA = "proj-a";
+    process.env.DET_SENTRY_APPB = "proj-b-first";
+    process.env.DET_SENTRY_APPB_DUP = "proj-b-dup";
+
+    const fetchedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      fetchedUrls.push(url);
+      if (url.includes("/organizations/org-a/")) {
+        return new Response("upstream error", { status: 503 });
+      }
+      if (url.includes("/organizations/org-b/")) {
+        return new Response(
+          JSON.stringify({ groups: [{ totals: { "crash_free_rate(session)": 0.96, "sum(session)": 400 } }] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`unexpected Sentry URL: ${url}`);
+    }) as typeof fetch;
+
+    try {
+      const created = await triageAllApps({
+        org,
+        apps,
+        backend,
+        notifier: {
+          async notify(p) {
+            notified.push(p);
+          },
+        },
+        now,
+        log: () => {},
+      });
+
+      // Exactly 2 Sentry calls: one for live appa, one for live appb; zero for uploaded/dead/rolled_back.
+      expect(fetchedUrls).toHaveLength(2);
+      expect(fetchedUrls.some((u) => u.includes("/organizations/org-a/") && u.includes("project=proj-a") && u.includes("appa-web%401.0.0"))).toBe(true);
+      expect(fetchedUrls.some((u) => u.includes("/organizations/org-b/") && u.includes("project=proj-b-first") && u.includes("appb-web%401.0.0"))).toBe(true);
+      expect(fetchedUrls.some((u) => u.includes("org-b-dup") || u.includes("1.1.0") || u.includes("1.2.0") || u.includes("1.3.0"))).toBe(false);
+
+      // App A's 503 failure was isolated; App B still emitted a crash_triage proposal and notified.
+      expect(created).toHaveLength(1);
+      expect(created[0]?.kind).toBe("crash_triage");
+      expect(created[0]?.app).toBe("appb");
+      expect(created[0]?.release_id).toBe("rel_appb_web_1.0.0");
+      expect(notified).toHaveLength(1);
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevToken === undefined) delete process.env.SENTRY_AUTH_TOKEN;
+      else process.env.SENTRY_AUTH_TOKEN = prevToken;
+      if (prevProjA === undefined) delete process.env.DET_SENTRY_APPA;
+      else process.env.DET_SENTRY_APPA = prevProjA;
+      if (prevProjB === undefined) delete process.env.DET_SENTRY_APPB;
+      else process.env.DET_SENTRY_APPB = prevProjB;
+      if (prevProjBDup === undefined) delete process.env.DET_SENTRY_APPB_DUP;
+      else process.env.DET_SENTRY_APPB_DUP = prevProjBDup;
+    }
+  });
 });

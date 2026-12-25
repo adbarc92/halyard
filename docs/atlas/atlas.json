@@ -16,6 +16,12 @@
       ]
     },
     {
+      "name": "coordinator-sources",
+      "globs": [
+        "src/halyard/coordinator/sources/**"
+      ]
+    },
+    {
       "name": "coordinator",
       "globs": [
         "src/halyard/coordinator/**",
@@ -81,6 +87,7 @@
     }
   ],
   "unmappedOnPurpose": [
+    ".atlas/**",
     "apps/**",
     "canon/**",
     "fastlane/**",
