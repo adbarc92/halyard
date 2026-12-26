@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "gates": [
+    {
+      "id": "publicity-safety.G1",
+      "form": "publicity-safety",
+      "guards": ["I1", "I2", "I3", "I4"],
+      "check": "node scripts/atlas-gates/publicity-safety.mjs",
+      "where": ["commit", "ci", "session-stop"],
+      "mode": "shadow",
+      "fixHint": "Keep HALYARD_PUBLISH_ARMED==='1' gating HttpPublisher, owned+auto+http gating auto_publish, AudiencePublisher review-mode/https/no-echo, reconcile.yml vars.* bindings, and smoke:lap live-var refusal.",
+      "timeoutMs": 15000,
+      "requires": ["scripts/atlas-gates/publicity-safety.mjs"],
+      "since": "2026-12-25"
+    },
+    {
+      "id": "crypto-pqc.G1",
+      "form": "crypto-pqc",
+      "guards": ["I1", "I3"],
+      "check": "node scripts/atlas-gates/crypto-pqc.mjs",
+      "where": ["commit", "ci", "session-stop"],
+      "mode": "shadow",
+      "fixHint": "Sync docs/PQC.md crypto-inventory table with every file using cryptography, pin node-version '24' in all workflows, and keep the OpenSSL >= 3.5 + DEFAULT_ECDH_CURVE === 'auto' check in ci.yml.",
+      "timeoutMs": 15000,
+      "requires": ["scripts/atlas-gates/crypto-pqc.mjs"],
+      "since": "2026-12-25"
+    },
+    {
+      "id": "crypto-pqc.G2",
+      "form": "crypto-pqc",
+      "guards": ["I2"],
+      "check": "node scripts/atlas-gates/licensing-fail-closed.mjs",
+      "where": ["commit", "ci", "session-stop"],
+      "mode": "shadow",
+      "fixHint": "Keep Ed25519 signature/tier/expiry fail-closed checks in verifyLicense, strict affirmative parsing in isSelfHostEnabled, FREE default in loadEntitlement, and audible warning in getEntitlement.",
+      "timeoutMs": 15000,
+      "requires": ["scripts/atlas-gates/licensing-fail-closed.mjs"],
+      "since": "2026-12-25"
+    },
+    {
+      "id": "state-determinism.G1",
+      "form": "state-determinism",
+      "guards": ["I1", "I2", "I3", "I4"],
+      "check": "node scripts/atlas-gates/state-determinism.mjs",
+      "where": ["commit", "ci", "session-stop"],
+      "mode": "shadow",
+      "fixHint": "Keep dead terminal in LEGAL_TRANSITIONS, pure boolean buildGate/testGate/evaluateHealth (unknown on missing/low sessions), ReleaseSchema flag/dedup/state checks, and auto_promote/first-launch/shared-flag guards in auto-release.ts.",
+      "timeoutMs": 15000,
+      "requires": ["scripts/atlas-gates/state-determinism.mjs"],
+      "since": "2026-12-25"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 // src/halyard/orchestration/full-reconcile.ts
 import type { OrgConfig } from "../config/org-config.schema.js";
-import type { AppConfig } from "../config/app-config.schema.js";
+import { indexAppsBySlug, type AppConfig } from "../config/app-config.schema.js";
 import { enforceMultiApp, getEntitlement } from "../licensing/index.js";
 import { makeFlagClient } from "../flags/select.js";
 import { estimateCronIntervalMs, makeCronDuePredicate } from "../coordinator/schedule.js";
@@ -36,12 +36,12 @@ export interface FullReconcileReport {
 }
 
 /**
- * A per-pass, write-through cache over the release-record store. Every phase of a reconcile pass
- * scans and reads every record (triage once per app); behind this each id reaches the backend
- * once per pass.
+ * A per-pass, write-through cache over the release-record store. Multiple phases of a reconcile
+ * pass (`reconcile`, graduation, publicity, triage, rejections) scan and read every record; behind
+ * this each id reaches the backend once per pass.
  *
- * - `scanIds()` / `read(id)` memoize the in-flight promise, so concurrent callers (triage runs
- *   apps under `Promise.all`) coalesce onto one backend call instead of stampeding a cold id.
+ * - `scanIds()` / `read(id)` memoize the in-flight promise, so concurrent callers coalesce onto
+ *   one backend call instead of stampeding a cold id.
  * - `write(release)` hits the backend first and caches the record only once that lands, so a
  *   rejected write never poisons the cache. Writing an id the cached scan lacks drops the scan,
  *   so the next one lists it in the backend's own order.
@@ -137,21 +137,48 @@ export async function triageAllApps(opts: {
   now: () => string;
   log: (m: string) => void;
 }) {
+  if (opts.apps.length === 0) return [];
   const classifier: TriageClassifier = chooseTriageClassifier(opts.org);
-  // Each app's runner scans and reads every record; share one pass cache so that is N reads, not A×N.
   const backend = withRecordCache(opts.backend);
+  // First-wins per slug, matching `indexAppsBySlug` inside `runTriage`.
+  const appsBySlug = indexAppsBySlug(opts.apps);
+
+  // One O(N) scan + read pass groups live releases by app slug, then per-app triage runs
+  // concurrently via `Promise.all` over each app's own slice (O(N) total reads/clones, never O(A x N)).
+  const liveByApp = new Map<string, Map<string, Release>>();
+  for (const id of await backend.records.scanIds()) {
+    const release = await backend.records.read(id);
+    if (!release || release.state !== "live" || !appsBySlug.has(release.app)) continue;
+    let bucket = liveByApp.get(release.app);
+    if (!bucket) {
+      bucket = new Map();
+      liveByApp.set(release.app, bucket);
+    }
+    bucket.set(id, release);
+  }
+
   const triaged = await Promise.all(
-    opts.apps.map((a) =>
-      runTriage({
-        backend,
-        apps: [a],
-        sentryClient: new LiveSentryClient(a.triage.sentry.org, tryResolveSecret(a.triage.sentry.project_ref) ?? ""),
+    [...appsBySlug.values()].map((app) => {
+      const bucket = liveByApp.get(app.app.slug);
+      if (!bucket) return Promise.resolve([]);
+      const sliceBackend: Backend = {
+        ...backend,
+        records: {
+          scanIds: async () => [...bucket.keys()],
+          read: async (id) => bucket.get(id) ?? null,
+          write: (rel) => backend.records.write(rel),
+        },
+      };
+      return runTriage({
+        backend: sliceBackend,
+        apps: [app],
+        sentryClient: new LiveSentryClient(app.triage.sentry.org, tryResolveSecret(app.triage.sentry.project_ref) ?? ""),
         classifier,
         notifier: opts.notifier,
         now: opts.now,
         log: opts.log,
-      }),
-    ),
+      });
+    }),
   );
   return triaged.flat();
 }
