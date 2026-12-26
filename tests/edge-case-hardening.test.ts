@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +34,7 @@ import { runDeadlineWatch } from "../src/halyard/maintenance/deadlines.js";
 import { runRenovate } from "../src/halyard/maintenance/renovate.js";
 import { daysUntil, type DependencyUpdate } from "../src/halyard/maintenance/types.js";
 import { runFullReconcile } from "../src/halyard/orchestration/full-reconcile.js";
+import { appendToCanon } from "../src/halyard/publicity/canon-store.js";
 import { markAnnounced, readAnnounced } from "../src/halyard/publicity/ledger.js";
 import { FileNotifier, type Notifier } from "../src/halyard/publicity/notify.js";
 import { readVoiceCanon } from "../src/halyard/publicity/voice-canon.js";
@@ -241,6 +244,103 @@ describe("state files written before names were encoded are still found", () => 
   it.skipIf(process.platform === "win32")("finds an old name that only POSIX allowed", () => {
     putLegacy("proposals", proposal("a:b", { status: "approved" }));
     expect(readProposal(stateDir, "a:b")!.status).toBe("approved");
+  });
+
+  it.skipIf(process.platform === "win32")("finds an old name containing a backslash on POSIX", () => {
+    const backslash = "prop_a\\b";
+    putLegacy("proposals", proposal(backslash, { status: "approved" }));
+    expect(readdirSync(dir("proposals"))).toEqual([`${backslash}.json`]);
+    expect(readProposal(stateDir, backslash)!.status).toBe("approved");
+    writeProposal(stateDir, proposal(backslash, { status: "dismissed" }));
+    expect(readdirSync(dir("proposals"))).toEqual([basename(proposalPath(stateDir, backslash))]);
+  });
+
+  it.runIf(process.platform === "win32")("a backslash is never followed as a separator on Windows", () => {
+    putJson(join(dir("proposals"), "prop_a", "b.json"), proposal("prop_a\\b"));
+    expect(readProposal(stateDir, "prop_a\\b")).toBeNull();
+  });
+
+  it("an existing canon entry is not appended again under its encoded name", () => {
+    const entry = { id: "canon_50%", text: "new copy", approvedAt: NOW };
+    mkdirSync(canonDir, { recursive: true });
+    writeFileSync(join(canonDir, "canon_50%.md"), "old copy\n", "utf8");
+    expect(appendToCanon(canonDir, entry)).toBe(false);
+    expect(readdirSync(canonDir)).toEqual(["canon_50%.md"]);
+    expect(readFileSync(join(canonDir, "canon_50%.md"), "utf8")).toBe("old copy\n");
+  });
+
+  it("a canon entry is not dropped because another id encodes to its old name", () => {
+    expect(appendToCanon(canonDir, { id: "a/b", text: "one", approvedAt: NOW })).toBe(true);
+    expect(appendToCanon(canonDir, { id: "a%2Fb", text: "two", approvedAt: NOW })).toBe(true);
+    expect(appendToCanon(canonDir, { id: "a%2Fb", text: "two", approvedAt: NOW })).toBe(false);
+    expect(readdirSync(canonDir)).toHaveLength(2);
+
+    const lowerCanonDir = join(stateDir, "canon-lower");
+    expect(appendToCanon(lowerCanonDir, { id: "a/b", text: "one", approvedAt: NOW })).toBe(true);
+    expect(appendToCanon(lowerCanonDir, { id: "a%2fb", text: "two", approvedAt: NOW })).toBe(true);
+    expect(appendToCanon(lowerCanonDir, { id: "a%2fb", text: "two", approvedAt: NOW })).toBe(false);
+    expect(readdirSync(lowerCanonDir)).toHaveLength(2);
+  });
+});
+
+describe("records older versions nested in subdirectories (ids containing a slash)", () => {
+  const id = "prop_dep_aurora_@types/node";
+  const nested = (kind: string) => join(stateDir, kind, "prop_dep_aurora_@types", "node.json");
+  const renovate = (updates: DependencyUpdate[]) =>
+    runRenovate({
+      backend, apps: [app], notifier, now,
+      provider: { listUpdates: async () => updates },
+      mergeClient: { merge: async () => {} },
+    });
+  const update: DependencyUpdate = {
+    id: "@types/node", name: "@types/node", updateType: "major", from: "1.0.0", to: "2.0.0", pr: 7,
+  };
+
+  it("is read and listed, is not proposed again, and moves to its encoded name when resolved", async () => {
+    putJson(nested("proposals"), proposal(id));
+    expect(readProposal(stateDir, id)!.proposal_id).toBe(id);
+    expect(listProposals(stateDir).map((p) => p.proposal_id)).toEqual([id]);
+
+    expect((await renovate([update])).proposed).toHaveLength(0);
+    expect(notifier.sent).toEqual([]);
+    expect(existsSync(proposalPath(stateDir, id))).toBe(false);
+
+    await renovate([]);
+    expect(existsSync(nested("proposals"))).toBe(false);
+    expect(existsSync(proposalPath(stateDir, id))).toBe(true);
+    expect(listProposals(stateDir)).toMatchObject([{ proposal_id: id, status: "resolved" }]);
+  });
+
+  it("is listed once when an encoded file for the same id already exists", () => {
+    writeProposal(stateDir, proposal(id, { status: "approved" }));
+    putJson(nested("proposals"), proposal(id));
+    expect(listProposals(stateDir)).toMatchObject([{ proposal_id: id, status: "approved" }]);
+  });
+
+  it("a nested notifier marker still suppresses the repeat notification", async () => {
+    putJson(nested("notifications"), { proposal_id: id, text: "sent before", sent_at: NOW });
+    await new FileNotifier(stateDir, now).notify(proposal(id));
+    expect(readdirSync(join(stateDir, "notifications"))).toEqual(["prop_dep_aurora_@types"]);
+  });
+
+  it.each(["../escape", "a/../b", "a/./b", "a//b", "/a", "a/"])("does not follow the id %j", (bad) => {
+    const target = join(stateDir, "proposals", `${bad}.json`);
+    putJson(target, proposal(bad));
+    const before = readFileSync(target, "utf8");
+    expect(readProposal(stateDir, bad)).toBeNull();
+    writeProposal(stateDir, proposal(bad, { status: "approved" }));
+    expect(readProposal(stateDir, bad)!.status).toBe("approved");
+    expect(readFileSync(target, "utf8")).toBe(before);
+  });
+
+  it("does not follow a symlinked directory out of the state directory", () => {
+    const outside = join(stateDir, "outside");
+    putJson(join(outside, "node.json"), proposal(id));
+    mkdirSync(join(stateDir, "proposals"));
+    symlinkSync(outside, dirname(nested("proposals")), "junction"); // the type only matters on Windows
+    expect(existsSync(nested("proposals"))).toBe(true);
+    expect(readProposal(stateDir, id)).toBeNull();
+    expect(listProposals(stateDir)).toEqual([]);
   });
 });
 

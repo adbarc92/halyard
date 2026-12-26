@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ProposalSchema, type Proposal } from "../contracts/proposal.schema.js";
 import type { ProposalStore } from "./ports.js";
-import { findStateFile, stateFilePath, writeStateFile } from "./state-file.js";
+import { findStateFile, listStateFiles, stateFilePath, writeStateFile } from "./state-file.js";
 
 /**
  * The approval queue, git-backed as JSON under `state/proposals/`. Proposals are
@@ -29,11 +29,8 @@ export function writeProposal(stateDir: string, proposal: Proposal): void {
 }
 
 export function listProposals(stateDir: string): Proposal[] {
-  const dir = proposalsDir(stateDir);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => ProposalSchema.parse(JSON.parse(readFileSync(join(dir, f), "utf8"))))
+  return listStateFiles(proposalsDir(stateDir))
+    .map((path) => ProposalSchema.parse(JSON.parse(readFileSync(path, "utf8"))))
     .sort((a, b) => a.proposal_id.localeCompare(b.proposal_id));
 }
 
