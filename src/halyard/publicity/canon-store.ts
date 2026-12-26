@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { stateFileStem } from "../coordinator/state-file.js";
+import { findUnencodedFile, isStateFileStem, stateFileStem } from "../coordinator/state-file.js";
 
 /**
  * The voice canon (M8): the accreting corpus of APPROVED posts that is the brand-voice
@@ -19,10 +19,20 @@ export function canonEntryPath(canonDir: string, id: string): string {
   return join(canonDir, `${stateFileStem(id)}.md`);
 }
 
+/**
+ * Whether `id` has an entry under the unencoded name used before `stateFileStem` (`canon_50%.md`).
+ * An entry does not record its id, so a name that could also be another id's encoded one
+ * (`a%2Fb.md`, from `a/b`) does not count: a repeated entry is better than a dropped one. Nor does
+ * a file in a subdirectory, which is not a flat canon entry.
+ */
+function hasUnencodedEntry(canonDir: string, id: string): boolean {
+  return !id.includes("/") && !isStateFileStem(id) && findUnencodedFile(canonDir, id, ".md") !== null;
+}
+
 /** Append an approved post to the canon. Idempotent on the entry id. */
 export function appendToCanon(canonDir: string, entry: CanonEntry): boolean {
   const path = canonEntryPath(canonDir, entry.id);
-  if (existsSync(path)) return false;
+  if (existsSync(path) || hasUnencodedEntry(canonDir, entry.id)) return false;
   mkdirSync(canonDir, { recursive: true });
   const header = `<!-- approved post${entry.channel ? ` · ${entry.channel}` : ""} · ${entry.approvedAt} -->\n`;
   writeFileSync(path, header + entry.text.trim() + "\n", "utf8");
