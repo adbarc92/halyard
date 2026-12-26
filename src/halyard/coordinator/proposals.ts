@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { ProposalSchema, type Proposal } from "../contracts/proposal.schema.js";
 import type { ProposalStore } from "./ports.js";
-import { stateFileStem } from "./state-file.js";
+import { findStateFile, stateFilePath, writeStateFile } from "./state-file.js";
 
 /**
  * The approval queue, git-backed as JSON under `state/proposals/`. Proposals are
@@ -11,25 +11,25 @@ import { stateFileStem } from "./state-file.js";
  * never enqueues the same suggestion twice.
  */
 
+const proposalsDir = (stateDir: string) => join(stateDir, "proposals");
+
 export function proposalPath(stateDir: string, proposalId: string): string {
-  return join(stateDir, "proposals", `${stateFileStem(proposalId)}.json`);
+  return stateFilePath(proposalsDir(stateDir), proposalId);
 }
 
 export function readProposal(stateDir: string, proposalId: string): Proposal | null {
-  const p = proposalPath(stateDir, proposalId);
-  if (!existsSync(p)) return null;
+  const p = findStateFile(proposalsDir(stateDir), proposalId);
+  if (p === null) return null;
   return ProposalSchema.parse(JSON.parse(readFileSync(p, "utf8")));
 }
 
 export function writeProposal(stateDir: string, proposal: Proposal): void {
   const validated = ProposalSchema.parse(proposal);
-  const p = proposalPath(stateDir, proposal.proposal_id);
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify(validated, null, 2) + "\n", "utf8");
+  writeStateFile(proposalsDir(stateDir), validated.proposal_id, JSON.stringify(validated, null, 2) + "\n");
 }
 
 export function listProposals(stateDir: string): Proposal[] {
-  const dir = join(stateDir, "proposals");
+  const dir = proposalsDir(stateDir);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((f) => f.endsWith(".json"))

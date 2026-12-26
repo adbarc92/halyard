@@ -35,6 +35,7 @@ import { runFullReconcile } from "../src/halyard/orchestration/full-reconcile.js
 import { markAnnounced, readAnnounced } from "../src/halyard/publicity/ledger.js";
 import { FileNotifier, type Notifier } from "../src/halyard/publicity/notify.js";
 import { readVoiceCanon } from "../src/halyard/publicity/voice-canon.js";
+import { makeEntitlement, resetEntitlement, setEntitlement } from "../src/halyard/licensing/index.js";
 import { envSecretStore, setSecretStore } from "../src/halyard/secrets/resolve.js";
 import { ShellCommandRunner } from "../src/halyard/surfaces/command-runner.js";
 
@@ -68,6 +69,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   setSecretStore(envSecretStore);
+  resetEntitlement();
   rmSync(stateDir, { recursive: true, force: true });
 });
 
@@ -83,8 +85,13 @@ function proposal(id: string, over: Partial<Proposal> = {}): Proposal {
   };
 }
 
-function seedRelease(surface: Release["surface"], states: readonly ReleaseState[], flag: string | null = null): Release {
-  let r = newRelease({ releaseId: `rel_aurora_${surface}_1.0.0`, app: "aurora", surface, version: "1.0.0" });
+function seedRelease(
+  surface: Release["surface"],
+  states: readonly ReleaseState[],
+  flag: string | null = null,
+  slug = "aurora",
+): Release {
+  let r = newRelease({ releaseId: `rel_${slug}_${surface}_1.0.0`, app: slug, surface, version: "1.0.0" });
   r = { ...r, flag };
   for (const to of states) r = appendTransition(r, to, "ci", now);
   writeRelease(stateDir, r);
@@ -160,6 +167,80 @@ describe("proposal ids built from upstream text", () => {
     const names = readdirSync(join(stateDir, "notifications"));
     expect(names).toHaveLength(2);
     expect(names.every((n) => n.endsWith(".json"))).toBe(true);
+  });
+});
+
+describe("state files written before names were encoded are still found", () => {
+  const id = "prop_deadline_aurora_50%";
+  const dir = (kind: string) => join(stateDir, kind);
+  /** A file as older versions wrote it: named by the raw id. */
+  const putLegacy = (kind: string, p: Proposal) => putJson(join(dir(kind), `${p.proposal_id}.json`), p);
+  const watch = (date = "2026-06-20T00:00:00.000Z") =>
+    runDeadlineWatch({
+      backend, apps: [app], notifier, now,
+      provider: { getDeadlines: async () => [{ id: "50%", title: "Rollout", date }] },
+    });
+
+  it("an approved proposal is not recreated or re-notified, and reading does not touch it", async () => {
+    putLegacy("proposals", proposal(id, { kind: "platform_deadline", status: "approved" }));
+    expect((await watch()).created).toEqual([]);
+    expect(notifier.sent).toEqual([]);
+    expect(readProposal(stateDir, id)!.status).toBe("approved");
+    expect(readdirSync(dir("proposals"))).toEqual([`${id}.json`]);
+  });
+
+  it("the next write moves it to the encoded name, leaving one record", async () => {
+    putLegacy("proposals", proposal(id, { kind: "platform_deadline" }));
+    await watch("2026-06-01T00:00:00.000Z"); // passed → resolved
+    expect(readdirSync(dir("proposals"))).toEqual([basename(proposalPath(stateDir, id))]);
+    expect(listProposals(stateDir)).toMatchObject([{ proposal_id: id, status: "resolved" }]);
+  });
+
+  it("a notifier marker still suppresses the repeat notification", async () => {
+    const marker = join(dir("notifications"), `${id}.json`);
+    putJson(marker, { proposal_id: id, text: "sent before", sent_at: NOW });
+    const before = readFileSync(marker, "utf8");
+    await new FileNotifier(stateDir, now).notify(proposal(id));
+    expect(readdirSync(dir("notifications"))).toEqual([`${id}.json`]);
+    expect(readFileSync(marker, "utf8")).toBe(before);
+  });
+
+  // `a%2Fb.json` is the old name of `a%2Fb` and the encoded name of `a/b`.
+  it("an old file is not mistaken for, or overwritten by, the id that encodes to its name", async () => {
+    putLegacy("proposals", proposal("a%2Fb", { status: "approved" }));
+    putLegacy("proposals", proposal("a%252Fb", { status: "dismissed" })); // sits where `a%2Fb` must move
+    expect(readProposal(stateDir, "a/b")).toBeNull();
+
+    writeProposal(stateDir, proposal("a/b"));
+    expect(readdirSync(dir("proposals"))).toHaveLength(3);
+    expect(readProposal(stateDir, "a/b")!.status).toBe("open");
+    expect(readProposal(stateDir, "a%2Fb")!.status).toBe("approved");
+    expect(readProposal(stateDir, "a%252Fb")!.status).toBe("dismissed");
+
+    const files = new FileNotifier(stateDir, now);
+    putLegacy("notifications", proposal("a%2Fb"));
+    await files.notify(proposal("a/b"));
+    await files.notify(proposal("a%2Fb"));
+    expect(readdirSync(dir("notifications"))).toHaveLength(2);
+  });
+
+  it("new colliding ids stay distinct: an encoded file is never taken for an old one", () => {
+    writeProposal(stateDir, proposal("a/b", { status: "approved" }));
+    expect(readProposal(stateDir, "a%2Fb")).toBeNull();
+    writeProposal(stateDir, proposal("a%2Fb"));
+    expect(readProposal(stateDir, "a/b")!.status).toBe("approved");
+    expect(readProposal(stateDir, "a%2Fb")!.status).toBe("open");
+    expect(listProposals(stateDir)).toHaveLength(2);
+  });
+
+  it("the fallback never looks outside the directory", () => {
+    putJson(join(stateDir, "escaped.json"), proposal("../escaped"));
+    expect(readProposal(stateDir, "../escaped")).toBeNull();
+  });
+
+  it.skipIf(process.platform === "win32")("finds an old name that only POSIX allowed", () => {
+    putLegacy("proposals", proposal("a:b", { status: "approved" }));
+    expect(readProposal(stateDir, "a:b")!.status).toBe("approved");
   });
 });
 
@@ -360,7 +441,7 @@ describe("cron edges", () => {
 });
 
 describe("a failing poller's alert survives sweeps that skip the poller", () => {
-  it("stays open while the review poll is not due, and resolves once a due sweep is clean", async () => {
+  beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     for (const name of [
       "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY", "SENTRY_AUTH_TOKEN",
@@ -369,12 +450,15 @@ describe("a failing poller's alert survives sweeps that skip the poller", () => 
       vi.stubEnv(name, undefined);
     }
     setSecretStore({ get: () => undefined });
+  });
+
+  it("stays open while the review poll is not due, and resolves once a due sweep is clean", async () => {
     const release = seedRelease("ios", ["tagged", "built", "tested", "uploaded"]);
 
     // The org sweeps every 20 minutes; aurora's iOS review poll runs every 30.
     const sweep = (time: string) =>
       runFullReconcile({ org, apps: [app], backend, stateDir, canonDir, now: () => `2026-06-09T${time}:00.000Z` });
-    const alert = () => readProposal(stateDir, "prop_coord_asc-review-poll")?.status;
+    const alert = () => readProposal(stateDir, "prop_coord_aurora_asc-review-poll")?.status;
 
     const failed = await sweep("10:30"); // due, and ASC has no credentials
     expect(failed.reconcile.errors).toMatchObject([{ source: "asc-review-poll" }]);
@@ -387,6 +471,78 @@ describe("a failing poller's alert survives sweeps that skip the poller", () => 
     rmSync(releasePath(stateDir, release.release_id));
     await sweep("11:00"); // due, with nothing left to fail
     expect(alert()).toBe("resolved");
+  });
+
+  it("two apps polled on schedules that never overlap fail and recover independently", async () => {
+    setEntitlement(makeEntitlement({ tier: "pro", licensee: "test", features: ["multi-app"], expiresAt: null }));
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    vi.stubEnv("ASC_KEY_ID", "key");
+    vi.stubEnv("ASC_ISSUER_ID", "issuer");
+    vi.stubEnv("ASC_PRIVATE_KEY", privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+
+    const appOn = (slug: string, review_poll_cron: string) =>
+      validateAppConfig({
+        ...app,
+        app: { name: slug, slug },
+        surfaces: { ...app.surfaces, ios: { ...app.surfaces.ios, asc_app_id: `asc-${slug}`, review_poll_cron } },
+      });
+    const apps = [appOn("aurora", "0 * * * *"), appOn("borealis", "30 * * * *")];
+    for (const a of apps) seedRelease("ios", ["tagged", "built", "tested", "uploaded"], null, a.app.slug);
+
+    // App Store Connect is down for exactly the apps in `failing`.
+    const failing = new Set(["aurora", "borealis"]);
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      const slug = /\/apps\/asc-(\w+)\//.exec(String(url))?.[1];
+      if (slug === undefined) throw new Error(`unexpected request: ${String(url)}`);
+      if (failing.has(slug)) return new Response("", { status: 503 });
+      const data = [{ attributes: { appStoreState: "PROCESSING_FOR_APP_STORE" } }];
+      return new Response(JSON.stringify({ data }), { status: 200 });
+    });
+
+    /** Sweep, then report which apps errored and where both alerts stand. */
+    const sweep = async (time: string, swept = apps) => {
+      const { reconcile } = await runFullReconcile({
+        org, apps: swept, backend, stateDir, canonDir, now: () => `2026-06-09T${time}:00.000Z`,
+      });
+      const status = (slug: string) => readProposal(stateDir, `prop_coord_${slug}_asc-review-poll`)?.status;
+      return {
+        errored: reconcile.errors.map((e) => [e.app, e.release_id]),
+        aurora: status("aurora"),
+        borealis: status("borealis"),
+      };
+    };
+    const aurora = ["aurora", "rel_aurora_ios_1.0.0"];
+    const borealis = ["borealis", "rel_borealis_ios_1.0.0"];
+
+    // Aurora is due at :00 and Borealis at :40 (its :30); neither is due at :20.
+    expect(await sweep("10:00")).toEqual({ errored: [aurora], aurora: "open", borealis: undefined });
+    expect(await sweep("10:40")).toEqual({ errored: [borealis], aurora: "open", borealis: "open" });
+
+    failing.delete("aurora");
+    expect(await sweep("11:00")).toEqual({ errored: [], aurora: "resolved", borealis: "open" });
+    expect(await sweep("11:20")).toEqual({ errored: [], aurora: "resolved", borealis: "open" });
+
+    failing.delete("borealis");
+    failing.add("aurora");
+    expect(await sweep("12:00")).toEqual({ errored: [aurora], aurora: "open", borealis: "open" });
+    expect(await sweep("12:40")).toEqual({ errored: [], aurora: "open", borealis: "resolved" });
+
+    // A run limited to Borealis says nothing about Aurora.
+    expect(await sweep("13:40", apps.slice(1))).toEqual({ errored: [], aurora: "open", borealis: "resolved" });
+  });
+
+  it("an app-less alert from an older version stays open until the next poll, then hands over", async () => {
+    const legacyId = "prop_coord_asc-review-poll";
+    writeProposal(stateDir, proposal(legacyId, { kind: "coordinator_error", app: "_coordinator" }));
+    seedRelease("ios", ["tagged", "built", "tested", "uploaded"]);
+    const openAfter = async (time: string) => {
+      await runFullReconcile({
+        org, apps: [app], backend, stateDir, canonDir, now: () => `2026-06-09T${time}:00.000Z`,
+      });
+      return listProposals(stateDir).filter((p) => p.status === "open").map((p) => p.proposal_id);
+    };
+    expect(await openAfter("10:50")).toEqual([legacyId]); // not due
+    expect(await openAfter("11:00")).toEqual(["prop_coord_aurora_asc-review-poll"]); // due, no credentials
   });
 });
 

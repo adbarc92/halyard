@@ -5,7 +5,7 @@ import { enforceMultiApp, getEntitlement } from "../licensing/index.js";
 import { makeFlagClient } from "../flags/select.js";
 import { estimateCronIntervalMs, makeCronDuePredicate } from "../coordinator/schedule.js";
 import { buildReconcileSources } from "../coordinator/sources/index.js";
-import { reconcile, type ReconcileReport } from "../coordinator/reconcile.js";
+import { reconcile, type ReconcileReport, type ReconcileSource } from "../coordinator/reconcile.js";
 import type { Backend, RecordStore } from "../coordinator/ports.js";
 import type { Release } from "../contracts/release.schema.js";
 import { proposeFlagGraduations } from "../coordinator/graduation.js";
@@ -163,6 +163,19 @@ function chooseRejectionDrafter(org: OrgConfig): RejectionDrafter {
     : new TemplateRejectionDrafter();
 }
 
+/** The alert for one failing poller: per app + source, or per source when it serves every app. */
+function coordinatorAlertId(source: string, app?: string): string {
+  return app === undefined ? `prop_coord_${source}` : `prop_coord_${app}_${source}`;
+}
+
+/**
+ * The alert ids `sources` speak for. Includes the app-less id older versions raised for a per-app
+ * poller, so such an alert closes at the next poll, when the per-app alerts take over from it.
+ */
+function alertIdsOf(sources: readonly ReconcileSource[]): Set<string> {
+  return new Set(sources.flatMap((s) => [coordinatorAlertId(s.name, s.app), coordinatorAlertId(s.name)]));
+}
+
 /**
  * The complete reconcile cycle, shared by the CLI `reconcile` and the web console. Composes the
  * existing engine + sources + agents + publicity; the publisher is config-selected (`makePublisher`)
@@ -192,11 +205,11 @@ export async function runFullReconcile(opts: {
   const sweepWindowMs = estimateCronIntervalMs(org.coordinator.reconcile_cron, sweepInstant);
   const isReviewPollDue = makeCronDuePredicate(sweepInstant, sweepWindowMs);
   const sources = buildReconcileSources(org, apps, { flagClient, isReviewPollDue });
-  // Pollers that exist but were left out of this sweep by their own schedule. Counted per name,
-  // since each app contributes its own instance of a review poll.
-  const countOf = (list: typeof sources, name: string) => list.filter((s) => s.name === name).length;
-  const configuredSources = buildReconcileSources(org, apps, { flagClient });
-  const notPolledThisSweep = (name: string) => countOf(sources, name) < countOf(configuredSources, name);
+  // The alerts this sweep can speak for, against those any sweep could: a poller left out by its own
+  // schedule is in the second set only.
+  const polledAlerts = alertIdsOf(sources);
+  const configuredAlerts = alertIdsOf(buildReconcileSources(org, apps, { flagClient }));
+  const notPolledThisSweep = (alertId: string) => configuredAlerts.has(alertId) && !polledAlerts.has(alertId);
 
   const report = await reconcile({ backend, sources, now, log });
 
@@ -216,18 +229,20 @@ export async function runFullReconcile(opts: {
   const rejections = await runRejectionResponses({ backend, drafter: rejectionDrafter, notifier, now, log });
 
   // Surface a persistently-failing poller to the approval queue, and auto-resolve recovered ones.
-  const erroredSources = new Set(report.errors.map((e) => e.source));
-  for (const source of erroredSources) {
-    const affected = report.errors.filter((e) => e.source === source);
-    const id = `prop_coord_${source}`;
+  // One alert per app + source, so each app's poller fails and recovers on its own schedule.
+  const erroredAlerts = new Set(report.errors.map((e) => coordinatorAlertId(e.source, e.app)));
+  for (const id of erroredAlerts) {
+    const affected = report.errors.filter((e) => coordinatorAlertId(e.source, e.app) === id);
+    const { source, app } = affected[0]!;
+    const forApp = app === undefined ? "" : ` for ${app}`;
     const r = await reconcileProposal(backend.proposals, id, true, () => ({
       proposal_id: id,
       kind: "coordinator_error" as const,
-      app: "_coordinator",
+      app: app ?? "_coordinator",
       severity: "high" as const,
-      title: `reconcile source '${source}' is failing`,
+      title: `reconcile source '${source}' is failing${forApp}`,
       body:
-        `The '${source}' poller errored this pass:\n` +
+        `The '${source}' poller${forApp} errored this pass:\n` +
         affected.map((e) => `- ${e.release_id}: ${e.message}`).join("\n") +
         `\nFix the source (often expired credentials); this alert resolves itself when it recovers.`,
       status: "open" as const,
@@ -235,12 +250,13 @@ export async function runFullReconcile(opts: {
     }));
     if (r.action === "opened" && r.proposal) await notifier.notify(r.proposal);
   }
+  const slugs = new Set(["_coordinator", ...apps.map((a) => a.app.slug)]);
   for (const p of await backend.proposals.list()) {
-    if (p.kind === "coordinator_error" && p.status === "open") {
-      const src = p.proposal_id.slice("prop_coord_".length);
+    // `apps` may be a subset (`--apps <slug>`): this pass knows nothing about any other app's poller.
+    if (p.kind === "coordinator_error" && p.status === "open" && slugs.has(p.app)) {
       // A poller skipped by its schedule did not error, but it did not recover either. Resolving
       // here would close the alert between polls and re-notify on the next one, indefinitely.
-      if (!erroredSources.has(src) && !notPolledThisSweep(src)) {
+      if (!erroredAlerts.has(p.proposal_id) && !notPolledThisSweep(p.proposal_id)) {
         await backend.proposals.write({ ...p, status: "resolved" });
       }
     }

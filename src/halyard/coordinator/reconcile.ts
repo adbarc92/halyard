@@ -33,6 +33,8 @@ export interface ReconcileContext {
 
 export interface ReconcileSource {
   readonly name: string;
+  /** The one app this instance polls for; absent for a source that serves every app. */
+  readonly app?: string;
   /** Cheap predicate so a poller only runs for records it cares about. */
   appliesTo(release: Release): boolean;
   poll(release: Release, ctx: ReconcileContext): Promise<TransitionProposal[]>;
@@ -55,6 +57,8 @@ export interface SkippedTransition {
 export interface SourceError {
   release_id: string;
   source: string;
+  /** The erroring source's `app`, when it polls for a single app. */
+  app?: string;
   message: string;
 }
 
@@ -98,7 +102,12 @@ export async function reconcile(opts: ReconcileOptions): Promise<ReconcileReport
         proposals = await source.poll(release, ctx);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        report.errors.push({ release_id: id, source: source.name, message });
+        report.errors.push({
+          release_id: id,
+          source: source.name,
+          ...(source.app !== undefined ? { app: source.app } : {}),
+          message,
+        });
         log(`[reconcile] ${id}: source ${source.name} errored — ${message}`);
         continue;
       }
