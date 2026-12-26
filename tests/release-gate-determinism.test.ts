@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { validateAppConfig, validateOrgConfig } from "../src/halyard/config/loader.js";
 import type { Launch } from "../src/halyard/contracts/launch.schema.js";
 import type { Proposal } from "../src/halyard/contracts/proposal.schema.js";
@@ -223,6 +223,7 @@ describe("M3 L4 release-gate determinism & hardening", () => {
 
     const prevSentry = process.env.SENTRY_AUTH_TOKEN;
     delete process.env.SENTRY_AUTH_TOKEN;
+    const cloneSpy = vi.spyOn(globalThis, "structuredClone");
     try {
       const result = await triageAllApps({
         org,
@@ -235,7 +236,11 @@ describe("M3 L4 release-gate determinism & hardening", () => {
       expect(result).toEqual([]);
       expect(scanCalls).toBe(1);
       expect(readCalls).toBe(store.size);
+      // Directly detects O(A x N) cached-read/clone regressions behind CachedRecordStore:
+      // single-pass grouping clones each stored record once (O(N)), not A times (O(A x N)).
+      expect(cloneSpy.mock.calls.length).toBeLessThanOrEqual(store.size);
     } finally {
+      cloneSpy.mockRestore();
       if (prevSentry !== undefined) process.env.SENTRY_AUTH_TOKEN = prevSentry;
     }
   });

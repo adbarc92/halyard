@@ -35,6 +35,7 @@ function mutateFile(dir, rel, fn) {
 const SABOTAGE = {
   "publicity-safety.G1": {
     description: "Remove HALYARD_PUBLISH_ARMED check in makePublisher so secrets alone arm HttpPublisher",
+    expectedOutput: "FAIL [publicity-safety.G1]: I1:",
     apply(dir) {
       mutateFile(dir, "src/halyard/publicity/select.ts", (s) =>
         s.replace("if (isPublishArmed()) return new HttpPublisher();", "return new HttpPublisher();"),
@@ -43,6 +44,7 @@ const SABOTAGE = {
   },
   "crypto-pqc.G1": {
     description: "Add an undocumented crypto import under src/ without updating docs/PQC.md",
+    expectedOutput: "FAIL [crypto-pqc.G1]: I1:",
     apply(dir) {
       const mod = "node:" + "cry" + "pto";
       writeFileSync(
@@ -54,6 +56,7 @@ const SABOTAGE = {
   },
   "crypto-pqc.G2": {
     description: "Bypass Ed25519 signature check in verifyLicense so forged tokens pass",
+    expectedOutput: "FAIL [crypto-pqc.G2]: I2:",
     apply(dir) {
       mutateFile(dir, "src/halyard/licensing/license.ts", (s) =>
         s.replace("if (!verify(null, body, publicKeyPem, signature)) return null;", "// sabotaged: signature unchecked"),
@@ -62,6 +65,7 @@ const SABOTAGE = {
   },
   "state-determinism.G1": {
     description: "Add dead -> live edge in LEGAL_TRANSITIONS, breaking terminal dead invariant",
+    expectedOutput: "FAIL [state-determinism.G1]: I1:",
     apply(dir) {
       mutateFile(dir, "src/halyard/coordinator/state-machine.ts", (s) =>
         s.replace("dead: [], // terminal", 'dead: ["live"], // sabotaged'),
@@ -84,17 +88,23 @@ for (const gate of registry.gates) {
   try {
     // 1. Control check: unmutated copy must pass.
     const control = spawnSync(gate.check, { cwd: tempDir, shell: true, encoding: "utf8" });
-    if (control.status !== 0) {
-      console.error(`ERROR [${gate.id}]: control run failed (exit ${control.status}): ${control.stderr || control.stdout}`);
+    if (control.error || control.signal || control.status !== 0) {
+      console.error(
+        `ERROR [${gate.id}]: control run failed (exit ${control.status}, signal ${control.signal ?? "none"}): ${control.error?.message || control.stderr || control.stdout}`,
+      );
       allPassed = false;
       continue;
     }
 
-    // 2. Sabotage check: mutated copy must exit non-zero.
+    // 2. Sabotage check: mutated copy must exit with code 1 (no spawn error/signal) and report expected invariant failure.
     fixture.apply(tempDir);
     const sabotaged = spawnSync(gate.check, { cwd: tempDir, shell: true, encoding: "utf8" });
-    if (sabotaged.status === 0) {
-      console.error(`FAIL [${gate.id}]: gate passed despite sabotage (${fixture.description})`);
+    const combinedOutput = `${sabotaged.stderr ?? ""}\n${sabotaged.stdout ?? ""}`;
+    if (sabotaged.error || sabotaged.signal || sabotaged.status !== 1 || !combinedOutput.includes(fixture.expectedOutput)) {
+      console.error(
+        `FAIL [${gate.id}]: sabotage did not trigger expected exit 1 + diagnostic "${fixture.expectedOutput}" (exit ${sabotaged.status}, signal ${sabotaged.signal ?? "none"}, error ${sabotaged.error?.message ?? "none"})`,
+      );
+      console.error(`  output: ${combinedOutput.trim()}`);
       allPassed = false;
     } else {
       const msg = (sabotaged.stderr || sabotaged.stdout).trim().split(/\r?\n/)[0] ?? "";
