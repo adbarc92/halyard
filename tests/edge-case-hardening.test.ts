@@ -274,6 +274,12 @@ describe("state files written before names were encoded are still found", () => 
     expect(appendToCanon(canonDir, { id: "a%2Fb", text: "two", approvedAt: NOW })).toBe(true);
     expect(appendToCanon(canonDir, { id: "a%2Fb", text: "two", approvedAt: NOW })).toBe(false);
     expect(readdirSync(canonDir)).toHaveLength(2);
+
+    const lowerCanonDir = join(stateDir, "canon-lower");
+    expect(appendToCanon(lowerCanonDir, { id: "a/b", text: "one", approvedAt: NOW })).toBe(true);
+    expect(appendToCanon(lowerCanonDir, { id: "a%2fb", text: "two", approvedAt: NOW })).toBe(true);
+    expect(appendToCanon(lowerCanonDir, { id: "a%2fb", text: "two", approvedAt: NOW })).toBe(false);
+    expect(readdirSync(lowerCanonDir)).toHaveLength(2);
   });
 });
 

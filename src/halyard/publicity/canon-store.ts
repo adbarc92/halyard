@@ -22,11 +22,18 @@ export function canonEntryPath(canonDir: string, id: string): string {
 /**
  * Whether `id` has an entry under the unencoded name used before `stateFileStem` (`canon_50%.md`).
  * An entry does not record its id, so a name that could also be another id's encoded one
- * (`a%2Fb.md`, from `a/b`) does not count: a repeated entry is better than a dropped one. Nor does
- * a file in a subdirectory, which is not a flat canon entry.
+ * (`a%2Fb.md`, or `a%2fb.md` on a case-insensitive filesystem, from `a/b`) does not count: a
+ * repeated entry is better than a dropped one. Nor does a file in a subdirectory, which is not a
+ * flat canon entry.
  */
 function hasUnencodedEntry(canonDir: string, id: string): boolean {
-  return !id.includes("/") && !isStateFileStem(id) && findUnencodedFile(canonDir, id, ".md") !== null;
+  const canonicalUpperEscapes = id.replace(/%[0-9a-fA-F]{2}/g, (m) => m.toUpperCase());
+  return (
+    !id.includes("/") &&
+    !isStateFileStem(id) &&
+    !isStateFileStem(canonicalUpperEscapes) &&
+    findUnencodedFile(canonDir, id, ".md") !== null
+  );
 }
 
 /** Append an approved post to the canon. Idempotent on the entry id. */
