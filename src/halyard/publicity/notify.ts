@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { resolveSecret } from "../secrets/resolve.js";
 import type { SecretRef } from "../config/secret-ref.js";
 import type { Proposal } from "../contracts/proposal.schema.js";
+import { stateFileStem } from "../coordinator/state-file.js";
 
 /**
  * The mobile-reachable approval surface (config notifications.approval_channel_ref). A
@@ -30,7 +31,7 @@ export class FileNotifier implements Notifier {
   constructor(private readonly stateDir: string, private readonly now: () => string) {}
 
   async notify(proposal: Proposal): Promise<void> {
-    const path = join(this.stateDir, "notifications", `${proposal.proposal_id}.json`);
+    const path = join(this.stateDir, "notifications", `${stateFileStem(proposal.proposal_id)}.json`);
     if (existsSync(path)) return; // idempotent
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(

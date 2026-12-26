@@ -192,6 +192,11 @@ export async function runFullReconcile(opts: {
   const sweepWindowMs = estimateCronIntervalMs(org.coordinator.reconcile_cron, sweepInstant);
   const isReviewPollDue = makeCronDuePredicate(sweepInstant, sweepWindowMs);
   const sources = buildReconcileSources(org, apps, { flagClient, isReviewPollDue });
+  // Pollers that exist but were left out of this sweep by their own schedule. Counted per name,
+  // since each app contributes its own instance of a review poll.
+  const countOf = (list: typeof sources, name: string) => list.filter((s) => s.name === name).length;
+  const configuredSources = buildReconcileSources(org, apps, { flagClient });
+  const notPolledThisSweep = (name: string) => countOf(sources, name) < countOf(configuredSources, name);
 
   const report = await reconcile({ backend, sources, now, log });
 
@@ -233,7 +238,11 @@ export async function runFullReconcile(opts: {
   for (const p of await backend.proposals.list()) {
     if (p.kind === "coordinator_error" && p.status === "open") {
       const src = p.proposal_id.slice("prop_coord_".length);
-      if (!erroredSources.has(src)) await backend.proposals.write({ ...p, status: "resolved" });
+      // A poller skipped by its schedule did not error, but it did not recover either. Resolving
+      // here would close the alert between polls and re-notify on the next one, indefinitely.
+      if (!erroredSources.has(src) && !notPolledThisSweep(src)) {
+        await backend.proposals.write({ ...p, status: "resolved" });
+      }
     }
   }
 

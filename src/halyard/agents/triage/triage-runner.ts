@@ -43,6 +43,12 @@ export async function runTriage(deps: TriageDeps): Promise<Proposal[]> {
         release.version,
       );
 
+      // NaN is "no information", not "recovered": it compares false below, which would resolve an
+      // open crash alert.
+      if (!Number.isFinite(stats.crashFreePct)) {
+        throw new Error(`crash-free reading is not a number (${stats.crashFreePct})`);
+      }
+
       // Deterministic spike gate.
       const holds = stats.crashFreePct < thresholdPct;
       // Scope the proposal to the current live cycle: after a rollback + re-flip

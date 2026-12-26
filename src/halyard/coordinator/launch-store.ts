@@ -27,7 +27,13 @@ export function scanLaunchIds(stateDir: string): string[] {
 export function readLaunch(stateDir: string, launchId: string): Launch | null {
   const p = launchPath(stateDir, launchId);
   if (!existsSync(p)) return null;
-  return LaunchSchema.parse(JSON.parse(readFileSync(p, "utf8")));
+  const launch = LaunchSchema.parse(JSON.parse(readFileSync(p, "utf8")));
+  // Same rule as readRelease. A launch copied under another name would also be announced twice:
+  // the publicity trigger keys its ledger on the file's id, the fan-out on the embedded one.
+  if (launch.launch_id !== launchId) {
+    throw new Error(`launch record ${p} holds launch_id "${launch.launch_id}", expected "${launchId}"`);
+  }
+  return launch;
 }
 
 export function writeLaunch(stateDir: string, launch: Launch): void {

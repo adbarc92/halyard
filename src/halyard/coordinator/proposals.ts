@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { ProposalSchema, type Proposal } from "../contracts/proposal.schema.js";
 import type { ProposalStore } from "./ports.js";
+import { stateFileStem } from "./state-file.js";
 
 /**
  * The approval queue, git-backed as JSON under `state/proposals/`. Proposals are
@@ -11,7 +12,7 @@ import type { ProposalStore } from "./ports.js";
  */
 
 export function proposalPath(stateDir: string, proposalId: string): string {
-  return join(stateDir, "proposals", `${proposalId}.json`);
+  return join(stateDir, "proposals", `${stateFileStem(proposalId)}.json`);
 }
 
 export function readProposal(stateDir: string, proposalId: string): Proposal | null {

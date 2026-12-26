@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { stateFileStem } from "../coordinator/state-file.js";
 
 /**
  * The voice canon (M8): the accreting corpus of APPROVED posts that is the brand-voice
@@ -15,7 +16,7 @@ export interface CanonEntry {
 }
 
 export function canonEntryPath(canonDir: string, id: string): string {
-  return join(canonDir, `${id}.md`);
+  return join(canonDir, `${stateFileStem(id)}.md`);
 }
 
 /** Append an approved post to the canon. Idempotent on the entry id. */

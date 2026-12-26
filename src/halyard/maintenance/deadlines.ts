@@ -51,31 +51,38 @@ export async function runDeadlineWatch(deps: DeadlineDeps): Promise<DeadlineWatc
     }
 
     for (const deadline of deadlines) {
-      const days = daysUntil(deadline.date, deps.now());
-      const holds = days >= 0 && days <= window; // upcoming and not yet passed
-      const proposalId = `prop_deadline_${app.app.slug}_${deadline.id}`;
+      // Isolated per deadline, as cert-watch is per cert: one bad entry must not hide the rest.
+      try {
+        const days = daysUntil(deadline.date, deps.now());
+        const holds = days >= 0 && days <= window; // upcoming and not yet passed
+        const proposalId = `prop_deadline_${app.app.slug}_${deadline.id}`;
 
-      const result = await reconcileProposal(deps.backend.proposals, proposalId, holds, () => {
-        const severity = urgency(days, 14, 30);
-        const proposal: Proposal = {
-          proposal_id: proposalId,
-          kind: "platform_deadline",
-          app: app.app.slug,
-          severity,
-          title: `[${severity}] ${deadline.title} in ${days}d`,
-          body: `${deadline.title} — due ${deadline.date} (${days} days). Plan the work; this is an alert.`,
-          status: "open",
-          created_at: deps.now(),
-        };
-        return proposal;
-      });
+        const result = await reconcileProposal(deps.backend.proposals, proposalId, holds, () => {
+          const severity = urgency(days, 14, 30);
+          const proposal: Proposal = {
+            proposal_id: proposalId,
+            kind: "platform_deadline",
+            app: app.app.slug,
+            severity,
+            title: `[${severity}] ${deadline.title} in ${days}d`,
+            body: `${deadline.title} — due ${deadline.date} (${days} days). Plan the work; this is an alert.`,
+            status: "open",
+            created_at: deps.now(),
+          };
+          return proposal;
+        });
 
-      if (result.action === "opened" && result.proposal) {
-        await deps.notifier.notify(result.proposal);
-        created.push(result.proposal);
-        log(`[deadline] ${app.app.slug}/${deadline.id}: in ${days}d (alerted)`);
-      } else if (result.action === "resolved") {
-        log(`[deadline] ${app.app.slug}/${deadline.id}: passed / out of window → resolved`);
+        if (result.action === "opened" && result.proposal) {
+          await deps.notifier.notify(result.proposal);
+          created.push(result.proposal);
+          log(`[deadline] ${app.app.slug}/${deadline.id}: in ${days}d (alerted)`);
+        } else if (result.action === "resolved") {
+          log(`[deadline] ${app.app.slug}/${deadline.id}: passed / out of window → resolved`);
+        }
+      } catch (err) {
+        const message = `deadline ${app.app.slug}/${deadline.id}: ${err instanceof Error ? err.message : String(err)}`;
+        errors.push(message);
+        log(`[deadline] ${message}`);
       }
     }
   }
