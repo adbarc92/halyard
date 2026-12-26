@@ -78,9 +78,13 @@ export function isNotConfigured(err: unknown): err is NotConfiguredError {
 const DAY_MS = 86_400_000;
 
 /** Whole days from `now` until `dateISO`, rounded DOWN — conservative for alerting (6.9
- *  days remaining counts as 6, i.e. the more-urgent direction). Negative if already past. */
+ *  days remaining counts as 6, i.e. the more-urgent direction). Negative if already past.
+ *  Throws on an unparseable date: NaN would compare false against every alert window, so a typo
+ *  in a cert expiry would read as "not expiring" and close the open alert. */
 export function daysUntil(dateISO: string, now: string): number {
-  return Math.floor((Date.parse(dateISO) - Date.parse(now)) / DAY_MS);
+  const days = Math.floor((Date.parse(dateISO) - Date.parse(now)) / DAY_MS);
+  if (Number.isNaN(days)) throw new Error(`cannot compute days until "${dateISO}" from "${now}": invalid date`);
+  return days;
 }
 
 /** Sooner = more urgent. Thresholds are inclusive upper bounds (`<=`), matching the

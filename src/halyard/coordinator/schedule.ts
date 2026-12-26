@@ -17,7 +17,7 @@
  *
  * The check is intentionally minimal (no external cron dependency): it supports the same
  * 5-field grammar `CronSchema` validates (`*`, `N`, `*​/N`, `A-B`, `A,B,C`, plus a `/step`
- * suffix on ranges/lists), evaluating minute / hour / day-of-month / month / day-of-week.
+ * suffix on values/ranges/lists), evaluating minute / hour / day-of-month / month / day-of-week.
  * Day-of-month and day-of-week combine with cron's usual OR semantics when both are
  * restricted; a `*` on either side means "no constraint from this field".
  */
@@ -46,7 +46,8 @@ function parseFieldPart(part: string, min: number, max: number): FieldMatcher {
   } else {
     const v = Number.parseInt(rangePart, 10);
     lo = v;
-    hi = v;
+    // `N/step` is an open range, as in GitHub Actions: `5/15` fires at 5, 20, 35 and 50.
+    hi = stepPart !== undefined ? max : v;
   }
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
     throw new Error(`invalid cron field "${part}"`);
@@ -78,14 +79,15 @@ function parseCron(cron: string): ParsedCron {
     throw new Error(`expected a 5-field cron expression, got "${cron}"`);
   }
   const [minute, hour, dom, month, dow] = fields as [string, string, string, string, string];
+  const dowField = parseField(dow, 0, 6);
   return {
     minute: parseField(minute, 0, 59),
     hour: parseField(hour, 0, 23),
     dom: parseField(dom, 1, 31),
     month: parseField(month, 1, 12),
-    // Cron day-of-week is 0-6 (Sunday=0). We don't honor `7` as Sunday; CronSchema's
-    // numeric grammar plus this minute-granular use make that edge irrelevant here.
-    dow: parseField(dow, 0, 6),
+    // Cron day-of-week is 0-6 (Sunday=0), with `7` as the usual alias for Sunday. CronSchema
+    // accepts `7`, so without the alias `0 9 * * 7` would validate and then never be due.
+    dow: (day) => dowField(day) || (day === 0 && dowField(7)),
     domRestricted: dom.trim() !== "*",
     dowRestricted: dow.trim() !== "*",
   };
@@ -155,7 +157,10 @@ export function isCronDue(
  * walking forward minute-by-minute from `from` until it fires twice. Used to size the
  * sweep window from the org's `coordinator.reconcile_cron` so the per-surface gate uses
  * the *actual* inter-sweep gap rather than a hard-coded 20m. Falls back to the default
- * window if the cron somehow never fires within a day (it always should).
+ * window if the cron does not fire twice within two weeks.
+ *
+ * Two weeks is what it takes to see two fires of a weekly cron. A one-day horizon sees only one
+ * fire of a *daily* sweep, and the 20m fallback then drops every review poll due at another hour.
  */
 export function estimateCronIntervalMs(
   cron: string,
@@ -168,7 +173,7 @@ export function estimateCronIntervalMs(
   start.setUTCSeconds(0, 0);
 
   let firstFire: number | null = null;
-  for (let i = 1; i <= 24 * 60; i++) {
+  for (let i = 1; i <= 14 * 24 * 60; i++) {
     const candidate = new Date(start.getTime() + i * ONE_MINUTE);
     if (firesAt(parsed, candidate)) {
       if (firstFire === null) {

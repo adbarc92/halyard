@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { resolveSecret } from "../secrets/resolve.js";
 import type { SecretRef } from "../config/secret-ref.js";
 import type { Proposal } from "../contracts/proposal.schema.js";
+import { findStateFile, writeStateFile } from "../coordinator/state-file.js";
 
 /**
  * The mobile-reachable approval surface (config notifications.approval_channel_ref). A
@@ -30,13 +30,12 @@ export class FileNotifier implements Notifier {
   constructor(private readonly stateDir: string, private readonly now: () => string) {}
 
   async notify(proposal: Proposal): Promise<void> {
-    const path = join(this.stateDir, "notifications", `${proposal.proposal_id}.json`);
-    if (existsSync(path)) return; // idempotent
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(
-      path,
+    const dir = join(this.stateDir, "notifications");
+    if (findStateFile(dir, proposal.proposal_id) !== null) return; // idempotent
+    writeStateFile(
+      dir,
+      proposal.proposal_id,
       JSON.stringify({ proposal_id: proposal.proposal_id, text: notificationText(proposal), sent_at: this.now() }, null, 2) + "\n",
-      "utf8",
     );
   }
 }

@@ -46,6 +46,15 @@ export function defaultMakePlayClient(app: AppConfig): PlayClient {
   return new LivePlayClient(app.surfaces.android?.package ?? "");
 }
 
+/**
+ * Bind a review poll to its app. Its client is built from that app's store id, so it can only
+ * answer for that app's releases, and only its own failures count against the app.
+ */
+function forApp(app: AppConfig, source: ReconcileSource): ReconcileSource {
+  const slug = app.app.slug;
+  return { ...source, app: slug, appliesTo: (release) => release.app === slug && source.appliesTo(release) };
+}
+
 export function buildReconcileSources(
   _org: OrgConfig,
   apps: AppConfig[],
@@ -63,7 +72,7 @@ export function buildReconcileSources(
     // surface-agnostic and never learns about cron. A surface with no review_poll_cron
     // (Android has none in config) is gated by its own rule below; iOS always has one.
     if (app.surfaces.ios?.enabled && isReviewPollDue(app.surfaces.ios.review_poll_cron)) {
-      sources.push(ascReviewSource(makeAsc(app)));
+      sources.push(forApp(app, ascReviewSource(makeAsc(app))));
     }
     // The Play review poll is the production-track mirror of the ASC poll. Only the
     // production track goes through a real Play review; internal/alpha/beta have no
@@ -75,7 +84,7 @@ export function buildReconcileSources(
       app.surfaces.android.track === "production" &&
       isReviewPollDue(app.surfaces.ios?.review_poll_cron)
     ) {
-      sources.push(playReviewSource(makePlay(app)));
+      sources.push(forApp(app, playReviewSource(makePlay(app))));
     }
   }
 

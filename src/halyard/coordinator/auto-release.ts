@@ -63,6 +63,10 @@ export type HealthVerdict = { verdict: "pass" | "fail" | "unknown"; reason: stri
 /** The health gate: a dumb boolean over thresholds (invariant #4). */
 export function evaluateHealth(reading: HealthReading | null, health: ReleasePolicy["health"]): HealthVerdict {
   if (!reading) return { verdict: "unknown", reason: "no health reading yet" };
+  // NaN compares false against every threshold, so without this it would fall through to "pass".
+  if (!Number.isFinite(reading.sessions) || !Number.isFinite(reading.crash_free_users_pct)) {
+    return { verdict: "unknown", reason: "health reading is not a number" };
+  }
   if (reading.sessions < health.min_sessions) {
     return { verdict: "unknown", reason: `${reading.sessions} sessions < ${health.min_sessions} needed` };
   }
@@ -140,7 +144,13 @@ export function rolloutPath(stateDir: string, releaseId: string): string {
 export function readRollout(stateDir: string, releaseId: string): RolloutRecord | null {
   const p = rolloutPath(stateDir, releaseId);
   if (!existsSync(p)) return null;
-  return RolloutRecordSchema.parse(JSON.parse(readFileSync(p, "utf8")));
+  const record = RolloutRecordSchema.parse(JSON.parse(readFileSync(p, "utf8")));
+  // Another release's record would supply its stage and soak clock, and writes would go back to
+  // its file — so this release could skip straight to the flag flip.
+  if (record.release_id !== releaseId) {
+    throw new Error(`rollout record ${p} holds release_id "${record.release_id}", expected "${releaseId}"`);
+  }
+  return record;
 }
 
 function writeRollout(stateDir: string, record: RolloutRecord): void {

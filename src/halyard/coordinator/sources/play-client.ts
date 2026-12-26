@@ -169,10 +169,16 @@ export class LivePlayClient implements PlayClient {
       releases?: Array<{ status?: string; versionCodes?: string[] }>;
     };
 
-    // Find the release that carries our versionCode; fall back to the first release.
-    const match =
-      trackBody.releases?.find((r) => r.versionCodes?.some((vc) => String(vc) === String(versionCode))) ??
-      trackBody.releases?.[0];
+    // Only the release that carries our versionCode speaks for this build. Falling back to any
+    // other one would let an older `completed` release approve a build Play has not reviewed.
+    const match = trackBody.releases?.find((r) =>
+      r.versionCodes?.some((vc) => String(vc) === String(versionCode)),
+    );
+    if (!match) {
+      console.warn(
+        `::warning::versionCode ${versionCode} is not on the Play '${track}' track of ${this.packageName} — treating as processing`,
+      );
+    }
     const raw = match?.status;
 
     // An unrecognized status is treated as `processing` (safe — never auto-advances), but

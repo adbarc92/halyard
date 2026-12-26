@@ -35,7 +35,13 @@ export function firstLaunchPath(stateDir: string, app: string): string {
 export function readFirstLaunch(stateDir: string, app: string): FirstLaunchRecord | null {
   const p = firstLaunchPath(stateDir, app);
   if (!existsSync(p)) return null;
-  return FirstLaunchRecordSchema.parse(JSON.parse(readFileSync(p, "utf8")));
+  const record = FirstLaunchRecordSchema.parse(JSON.parse(readFileSync(p, "utf8")));
+  // This record is what unlocks auto-release. One copied from another app's file is not evidence
+  // that this app was ever launched by hand.
+  if (record.app !== app) {
+    throw new Error(`first-launch record ${p} belongs to app "${record.app}", expected "${app}"`);
+  }
+  return record;
 }
 
 /**

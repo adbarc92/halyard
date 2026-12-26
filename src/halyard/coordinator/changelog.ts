@@ -29,8 +29,10 @@ export async function collectChangelog(input: ChangelogInput): Promise<string[]>
   const glob = expand("*"); // e.g. web-v*
   const currentTag = expand(version); // e.g. web-v2025.06.06
 
-  // Most-recent-first tags for this surface; the previous one bounds "since last_tag".
-  const tagsRes = await runner.run(`git tag --list "${glob}" --sort=-creatordate`, { cwd: workdir });
+  // Most-recent-first tags for this surface; the previous one bounds "since last_tag". Only tags
+  // reachable from HEAD count: when an older version is re-run or backfilled, the newest tag is
+  // ahead of HEAD, and `<newer>..HEAD` is an empty range — a silently empty changelog.
+  const tagsRes = await runner.run(`git tag --list "${glob}" --merged HEAD --sort=-creatordate`, { cwd: workdir });
   if (tagsRes.exitCode !== 0) return [];
   const tags = tagsRes.stdout
     .split("\n")
