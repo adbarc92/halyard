@@ -206,13 +206,29 @@ export class AudiencePublisher implements Publisher {
       throw new Error(`audience publish to ${channel} failed: invalid AUDIENCE_INGEST_TOKEN format`);
     }
 
-    // Atlas gate publicity-safety.G1 requires this catch to do nothing but throw the sanitized
-    // error, so the spool fallback is decided by the caller below.
+    // Atlas gate publicity-safety.G1 requires redirect: "error" and requires this catch to do
+    // nothing but throw the sanitized error, so the spool fallback is decided by the caller below.
+    let redirectRejected = false;
+    const isRedirectAbort = (err: unknown): boolean => {
+      if (!(err instanceof Error)) return false;
+      const cause = (err as { cause?: unknown }).cause;
+      const causeMsg = cause instanceof Error ? cause.message : String(cause ?? "");
+      return /redirect/i.test(`${err.message} ${causeMsg}`);
+    };
+    const baseFetch = this.fetchImpl ?? fetch;
+    const guardedFetch: typeof fetch = async (input, init) => {
+      try {
+        return await baseFetch(input, init);
+      } catch (err) {
+        if (isRedirectAbort(err)) redirectRejected = true;
+        throw err;
+      }
+    };
     const postToIngest = async (): Promise<Response> => {
       try {
-        return await fetchWithTimeout(this.fetchImpl, url, {
+        return await fetchWithTimeout(guardedFetch, url, {
           method: "POST",
-          redirect: "manual",
+          redirect: "error",
           headers: {
             "content-type": "application/json",
             authorization: `Bearer ${token}`,
@@ -230,7 +246,7 @@ export class AudiencePublisher implements Publisher {
     try {
       res = await postToIngest();
     } catch (networkError) {
-      if (this.spoolDir && this.fallbackToSpool) return writeSpoolCard(this.spoolDir);
+      if (!redirectRejected && this.spoolDir && this.fallbackToSpool) return writeSpoolCard(this.spoolDir);
       throw networkError;
     }
     if (!res.ok) {

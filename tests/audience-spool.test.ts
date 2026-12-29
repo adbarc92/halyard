@@ -96,14 +96,12 @@ describe("AudiencePublisher zero-daemon local spool mode (Wave 3 unified outboun
     const raw = readFileSync(join(spoolDir, files[0]!), "utf8");
     expect(raw).not.toContain(SECRET_TOKEN);
 
-    // HTTP 302 redirect must NOT trigger network-failure spool fallback (must throw HTTP status error)
+    // HTTP redirect (redirect: "error" TypeError abort) must NOT trigger network-failure spool fallback
     const redirectSpool = mkdtempSync(join(tmpdir(), "halyard-spool-redir-"));
     try {
       const redirectFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.redirect !== "manual") {
-          throw new TypeError("fetch failed: unexpected redirect");
-        }
-        return new Response(null, { status: 302, headers: { location: "https://login.example.test" } });
+        expect(init?.redirect).toBe("error");
+        throw new TypeError("fetch failed", { cause: new Error("unexpected redirect") });
       }) as unknown as typeof fetch;
       const redirPub = new AudiencePublisher({
         url: "http://localhost:8080/ingest",
@@ -114,7 +112,7 @@ describe("AudiencePublisher zero-daemon local spool mode (Wave 3 unified outboun
       });
       await expect(
         redirPub.publish("bluesky", { channel: "bluesky", title: "T", body: "B", surface: "web" }, ref, { releaseId: "r302" }),
-      ).rejects.toThrow("audience publish to bluesky failed: 302");
+      ).rejects.toThrow("audience publish to bluesky failed: network error");
       expect(readdirSync(redirectSpool)).toHaveLength(0);
 
       // Malformed releaseId with header-breaking newline must fail closed without writing a spool card
