@@ -19,6 +19,7 @@ Updated 2026-12-13. The CI guard `tests/crypto-inventory.test.ts` fails if a sou
 | 3 | Google Play service-account assertion | RS256 JWT (RSA-2048) | Forgery | Google | `src/halyard/coordinator/sources/play-client.ts` |
 | 4 | Console token compare, session IDs | SHA-256, 256-bit random | None (symmetric) | Halyard | `web/src/lib/server/auth.ts` |
 | 5 | Status contract fingerprint | SHA-256 | None (symmetric) | Halyard | `scripts/contract-hash.ts` |
+| 6 | Outbound review spool card digest & file slug | SHA-256 | None (symmetric) | Halyard | `src/halyard/publicity/audience.ts` |
 <!-- crypto-inventory:end -->
 
 Not in source but in scope:
