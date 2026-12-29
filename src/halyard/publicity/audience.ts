@@ -146,6 +146,9 @@ export class AudiencePublisher implements Publisher {
     if (workItems.length > 1) text += `\n\nWork items: ${workItems.join(", ")}`;
 
     const idempotencyKey = `halyard:${idempScope}:${channel}`;
+    if (!/^[\x20-\x7E]+$/.test(idempotencyKey) || idempotencyKey.trim() !== idempotencyKey) {
+      throw new Error(`audience publish to ${channel} failed: invalid Idempotency-Key format`);
+    }
     const externalRef = {
       source: "halyard",
       ...(workItemId !== undefined ? { workItemId } : {}),
