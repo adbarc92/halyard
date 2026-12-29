@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { SecretRef } from "../config/secret-ref.js";
 import { fetchWithTimeout } from "../net.js";
@@ -170,7 +170,7 @@ export class AudiencePublisher implements Publisher {
       const cardId = `halyard-${fileSlug}`;
       const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex");
       const targetPath = join(resolvedDir, `${cardId}.json`);
-      const tmpPath = join(resolvedDir, `.${cardId}.${process.pid}.${Date.now()}.tmp`);
+      const tmpPath = join(resolvedDir, `.${cardId}.${randomUUID()}.tmp`);
       // Never add the URL or token here: cards are plain files.
       const card = {
         schema: "audience.outbound_spool.v1",
@@ -179,9 +179,18 @@ export class AudiencePublisher implements Publisher {
         contentSha256,
         ...post,
       };
-      // Write, then rename, so a reader never sees a half-written card.
-      writeFileSync(tmpPath, JSON.stringify(card, null, 2) + "\n", "utf8");
-      renameSync(tmpPath, targetPath);
+      // Exclusive temp file + rename, so concurrent threads never collide or expose a half-written card.
+      try {
+        writeFileSync(tmpPath, JSON.stringify(card, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
+        renameSync(tmpPath, targetPath);
+      } catch (err) {
+        try {
+          unlinkSync(tmpPath);
+        } catch {
+          // ignore missing temp file
+        }
+        throw err;
+      }
       return { target: "audience" };
     };
 
@@ -200,7 +209,7 @@ export class AudiencePublisher implements Publisher {
       try {
         return await fetchWithTimeout(this.fetchImpl, url, {
           method: "POST",
-          redirect: "error",
+          redirect: "manual",
           headers: {
             "content-type": "application/json",
             authorization: `Bearer ${token}`,

@@ -95,5 +95,24 @@ describe("AudiencePublisher zero-daemon local spool mode (Wave 3 unified outboun
     expect(files).toHaveLength(1);
     const raw = readFileSync(join(spoolDir, files[0]!), "utf8");
     expect(raw).not.toContain(SECRET_TOKEN);
+
+    // HTTP 302 redirect must NOT trigger network-failure spool fallback (must throw HTTP status error)
+    const redirectSpool = mkdtempSync(join(tmpdir(), "halyard-spool-redir-"));
+    try {
+      const redirectFetch = vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://login.example.test" } })) as unknown as typeof fetch;
+      const redirPub = new AudiencePublisher({
+        url: "http://localhost:8080/ingest",
+        token: SECRET_TOKEN,
+        spoolDir: redirectSpool,
+        fallbackToSpool: true,
+        fetchImpl: redirectFetch,
+      });
+      await expect(
+        redirPub.publish("bluesky", { channel: "bluesky", title: "T", body: "B", surface: "web" }, ref, { releaseId: "r302" }),
+      ).rejects.toThrow("audience publish to bluesky failed: 302");
+      expect(readdirSync(redirectSpool)).toHaveLength(0);
+    } finally {
+      rmSync(redirectSpool, { recursive: true, force: true });
+    }
   });
 });
